@@ -1,0 +1,739 @@
+/* 灵台星海 · 排盘台逻辑 */
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var STORE_KEY = 'moira-web-params-v1';
+  var BRIDGE = (typeof window.AndroidMoira !== 'undefined') ? window.AndroidMoira : null;
+
+  var DEFAULT_PLACE = { country: '中国', city: '上海', zone: 'Asia/Shanghai', lon: 121.47, lat: 31.23 };
+  var DEFAULTS = {
+    date: '1990-06-15', time: '12:00', name: '', sex: 'male',
+    place: DEFAULT_PLACE, custom: false, lon: 121.47, lat: 31.23, zone: 'Asia/Shanghai',
+    useNow: false, now: ''
+  };
+
+  var ELEM_COLOR = {
+    '火': '#e07565', '金': '#e2bd78', '水': '#7ea7d8', '木': '#7fbe9b',
+    '土': '#c39a74', '日': '#e0905f', '月': '#a7b9d2'
+  };
+
+  var state = {
+    params: null,
+    data: null,
+    highlight: null,
+    tableMode: 'natal',
+    huayaoMode: 'star',
+    busy: false
+  };
+
+  // ---------- helpers ----------
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function nowLocalInput() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+      'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  function loadParams() {
+    var p = null;
+    try { p = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) { p = null; }
+    if (!p || typeof p !== 'object') p = clone(DEFAULTS);
+    var d = clone(DEFAULTS);
+    for (var k in d) if (p[k] !== undefined) d[k] = p[k];
+    if (!d.place || !d.place.city) d.place = clone(DEFAULT_PLACE);
+    if (!d.zone) d.zone = 'Asia/Shanghai';
+    return d;
+  }
+  function saveParams(p) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(p)); } catch (e) { }
+  }
+
+  // ---------- 星空背景 ----------
+  function drawStars() {
+    var c = $('stars');
+    if (!c) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = window.innerWidth, h = window.innerHeight;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    var ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#131828'); g.addColorStop(.55, '#111623'); g.addColorStop(1, '#0e121d');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    var seed = 20261217;
+    function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+    var n = Math.floor(w * h / 3400);
+    for (var i = 0; i < n; i++) {
+      var x = rnd() * w, y = rnd() * h, r = rnd() * 1.05 + 0.2, a = rnd() * 0.5 + 0.1;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832);
+      ctx.fillStyle = 'rgba(208,218,244,' + a.toFixed(3) + ')';
+      ctx.fill();
+    }
+    for (var j = 0; j < 14; j++) {
+      var sx = rnd() * w, sy = rnd() * h, ss = rnd() * 2.2 + 1.2;
+      ctx.fillStyle = 'rgba(226,236,255,' + (0.30 + rnd() * 0.35).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - ss); ctx.quadraticCurveTo(sx + ss * 0.18, sy - ss * 0.18, sx + ss, sy);
+      ctx.quadraticCurveTo(sx + ss * 0.18, sy + ss * 0.18, sx, sy + ss);
+      ctx.quadraticCurveTo(sx - ss * 0.18, sy + ss * 0.18, sx - ss, sy);
+      ctx.quadraticCurveTo(sx - ss * 0.18, sy - ss * 0.18, sx, sy - ss);
+      ctx.fill();
+    }
+  }
+
+  // ---------- 状态条 ----------
+  function setStatus(kind, text) {
+    var pill = $('statusPill'), t = $('statusText');
+    pill.classList.remove('busy', 'error');
+    if (kind === 'busy') pill.classList.add('busy');
+    if (kind === 'error') pill.classList.add('error');
+    t.textContent = text;
+  }
+  function castHint(msg, ok) {
+    var h = $('castHint');
+    h.textContent = msg || '';
+    h.className = 'ctrl-msg' + (ok ? ' ok' : '');
+  }
+
+  // ---------- 表单 ----------
+  function fillInputs() {
+    var p = state.params;
+    $('inDate').value = p.date || '';
+    $('inTime').value = p.time || '';
+    $('inName').value = p.name || '';
+    $('inSex').value = p.sex || 'male';
+    $('inUseNow').checked = !!p.useNow;
+    $('inNowTime').value = p.now || nowLocalInput();
+    $('inCity').value = (p.place && p.place.city) || '';
+    $('inCustom').checked = !!p.custom;
+    $('inLon').value = p.lon != null ? p.lon : (p.place ? p.place.lon : 121.47);
+    $('inLat').value = p.lat != null ? p.lat : (p.place ? p.place.lat : 31.23);
+    setZoneSelect(p.custom ? (p.zone || 'Asia/Shanghai') : ((p.place && p.place.zone) || 'Asia/Shanghai'));
+    updateLocSummary();
+  }
+  function setZoneSelect(zone) {
+    var sel = $('inZone');
+    if (!sel) return;
+    if (!sel.options.length) {
+      sel.innerHTML = '<option value="Asia/Shanghai">Asia/Shanghai</option>';
+    }
+    var found = false;
+    for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === zone) { found = true; break; }
+    if (!found) {
+      var o = document.createElement('option'); o.value = zone; o.textContent = zone; sel.appendChild(o);
+    }
+    sel.value = zone;
+  }
+  function updateLocSummary() {
+    var p = state.params;
+    var el = $('locSummary');
+    if ($('inCustom').checked) {
+      var lon = parseFloat($('inLon').value), lat = parseFloat($('inLat').value);
+      var z = $('inZone').value || p.zone || 'Asia/Shanghai';
+      el.textContent = '自定义 ' + (isNaN(lon) ? '—' : fmtDeg(lon, 'E', 'W')) + ' · ' +
+        (isNaN(lat) ? '—' : fmtDeg(lat, 'N', 'S')) + ' · ' + z;
+    } else if (p.place) {
+      el.textContent = p.place.country + ' ' + p.place.city + ' · ' + p.place.zone + ' · ' +
+        fmtDeg(p.place.lon, 'E', 'W') + ' ' + fmtDeg(p.place.lat, 'N', 'S');
+    } else {
+      el.textContent = '请选择出生地点';
+    }
+  }
+  function fmtDeg(v, pos, neg) {
+    v = Number(v);
+    if (isNaN(v)) return '—';
+    return Math.abs(v).toFixed(2) + '°' + (v >= 0 ? pos : neg);
+  }
+  function syncParamsFromForm() {
+    var p = state.params;
+    p.date = $('inDate').value || p.date;
+    p.time = $('inTime').value || '00:00';
+    p.name = $('inName').value.trim();
+    p.sex = $('inSex').value;
+    p.useNow = $('inUseNow').checked;
+    if (!p.now) p.now = $('inNowTime').value || nowLocalInput();
+    p.now = $('inNowTime').value || p.now;
+    p.custom = $('inCustom').checked;
+    if (p.custom) {
+      var lon = parseFloat($('inLon').value), lat = parseFloat($('inLat').value);
+      if (isNaN(lon) || lon < -180 || lon > 180) throw new Error('经度应为 -180 ~ 180');
+      if (isNaN(lat) || lat < -90 || lat > 90) throw new Error('纬度应为 -90 ~ 90');
+      p.lon = lon; p.lat = lat;
+      p.zone = $('inZone').value || p.zone || 'Asia/Shanghai';
+    }
+    if (!p.custom && (!p.place || !p.place.city)) throw new Error('请先搜索并选择出生地点');
+    return p;
+  }
+  function buildForm(p, extra) {
+    var fd = new URLSearchParams();
+    fd.set('date', p.date);
+    fd.set('time', p.time);
+    fd.set('name', p.name || '');
+    fd.set('sex', p.sex || 'male');
+    if (p.custom) {
+      fd.set('lon', p.lon); fd.set('lat', p.lat); fd.set('zone', p.zone);
+    } else {
+      fd.set('city', p.place.city);
+      fd.set('country', p.place.country);
+      fd.set('zone', p.place.zone);
+    }
+    if (p.useNow && p.now) fd.set('now', p.now);
+    if (extra) for (var k in extra) fd.set(k, extra[k]);
+    return fd;
+  }
+
+  // ---------- 数据接口（浏览器 fetch / APK 同步桥） ----------
+  function apiCompute(body) {
+    if (BRIDGE) {
+      return new Promise(function (resolve, reject) {
+        setTimeout(function () {
+          try { resolve(JSON.parse(BRIDGE.compute(body))); }
+          catch (e) { reject(e); }
+        }, 20);
+      });
+    }
+    return fetch('/api/compute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body: body
+    }).then(function (r) { return r.json(); });
+  }
+  function apiCities(q, limit) {
+    if (BRIDGE) {
+      return new Promise(function (resolve, reject) {
+        setTimeout(function () {
+          try { resolve(JSON.parse(BRIDGE.cities(q, String(limit || 12)))); }
+          catch (e) { reject(e); }
+        }, 10);
+      });
+    }
+    return fetch('/api/cities?q=' + encodeURIComponent(q) + '&limit=' + (limit || 12))
+      .then(function (r) { return r.json(); });
+  }
+  function apiZones() {
+    if (BRIDGE) {
+      return new Promise(function (resolve, reject) {
+        setTimeout(function () {
+          try { resolve(JSON.parse(BRIDGE.zones())); }
+          catch (e) { reject(e); }
+        }, 10);
+      });
+    }
+    return fetch('/api/zones').then(function (r) { return r.json(); });
+  }
+
+  // ---------- 计算 ----------
+  function compute(extra) {
+    if (state.busy) return;
+    var p;
+    try { p = syncParamsFromForm(); } catch (e) { castHint(e.message); return; }
+    saveParams(p);
+    updateLocSummary();
+    state.busy = true;
+    $('btnCast').disabled = true;
+    setStatus('busy', '正在排盘…');
+    castHint('');
+    apiCompute(buildForm(p, extra).toString()).then(function (res) {
+      if (!res || !res.ok) throw new Error((res && res.error) || '未知错误');
+      state.data = res;
+      state.highlight = null;
+      $('wheelEmpty').hidden = true;
+      setStatus('ok', '本地引擎就绪 · 结果出于本机计算');
+      renderAll();
+    }).catch(function (e) {
+      setStatus('error', '排盘失败：' + e.message);
+      castHint('排盘失败：' + e.message);
+    }).then(function () {
+      state.busy = false;
+      $('btnCast').disabled = false;
+    });
+  }
+
+  // ---------- 渲染 ----------
+  function renderWheel() {
+    if (!state.data) return;
+    window.MoiraWheel.render($('chart'), state.data, {
+      theme: 'dark',
+      highlight: state.highlight,
+      showNow: !!(state.params.useNow && state.data.hasNow),
+      showHouses: true,
+      onPlanetClick: function (key) { toggleHighlight(key); }
+    });
+  }
+  function toggleHighlight(key) {
+    state.highlight = state.highlight === key ? null : key;
+    renderWheel();
+    renderPlanetTable();
+  }
+
+  function renderAll() {
+    renderWheel();
+    renderStageInfo();
+    renderPlanetTable();
+    renderHuayao();
+    renderHouses();
+    renderPatterns();
+    renderTerms();
+    renderLifeTab();
+  }
+
+  function renderStageInfo() {
+    var d = state.data, m = d.meta, chips = [];
+    if (m.pillars && m.pillars.length === 4) {
+      chips.push('<span class="chip-info"><b>四柱</b>' +
+        m.pillars.map(function (p) { return p.ganzhi; }).join(' ') + '</span>');
+    }
+    chips.push('<span class="chip-info"><b>命度</b>' + esc(m.life.palace) + ' · ' + esc(m.life.xiu) + '</span>');
+    chips.push('<span class="chip-info"><b>身度</b>' + esc(m.self.palace) + ' · ' + esc(m.self.xiu) + '</span>');
+    chips.push('<span class="chip-info"><b>' + esc(m.dayNight) + '</b>' + esc(m.moonPhase.name) + ' · ' + esc(m.method) + '</span>');
+    if (d.hasNow) chips.push('<span class="chip-info"><b>流年</b>' + esc(m.nowDate) + '</span>');
+    $('stageInfo').innerHTML = chips.join('');
+  }
+
+  function renderPlanetTable() {
+    var d = state.data;
+    var tbody = $('planetRows');
+    var nowMode = state.tableMode === 'now';
+    if (nowMode && !d.hasNow) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-note">未启用流年：请勾选「流年」并重新排盘</td></tr>';
+      return;
+    }
+    var list = nowMode ? d.nowPlanets : d.planets;
+    var html = list.map(function (p) {
+      var sel = state.highlight === p.key && !nowMode;
+      var st = (p.status || []).join('');
+      var retro = p.state && p.state !== '顺';
+      return '<tr data-key="' + esc(p.key) + '"' +
+        (nowMode ? ' class="is-now"' : (sel ? ' class="sel"' : '')) +
+        (nowMode ? ' style="cursor:default"' : '') + '>' +
+        '<td class="p-name">' + esc(p.name) + '</td>' +
+        '<td>' + esc(p.xiu) + '</td>' +
+        '<td>' + esc(p.palace) + '</td>' +
+        '<td>' + esc(p.house) + '</td>' +
+        '<td class="p-status' + (st ? '' : ' empty') + '">' + esc(st || '—') + '</td>' +
+        '<td class="p-state' + (retro ? ' retro' : '') + '">' + esc(p.state || '顺') + '</td>' +
+        '</tr>';
+    }).join('');
+    tbody.innerHTML = html;
+    if (!nowMode) {
+      Array.prototype.forEach.call(tbody.querySelectorAll('tr[data-key]'), function (tr) {
+        tr.addEventListener('click', function () { toggleHighlight(tr.getAttribute('data-key')); });
+      });
+    }
+  }
+
+  function renderHuayao() {
+    var d = state.data, body = $('huayaoBody');
+    if (state.huayaoMode === 'star') {
+      body.innerHTML = d.planets.map(function (p) {
+        var chips = [];
+        (p.huayao || []).forEach(function (h) {
+          chips.push('<span class="chip ' + (h.charAt(0) === '天' ? 'yao' : 'sha') + '">' + esc(h) + '</span>');
+        });
+        (p.shensha || []).forEach(function (s) {
+          chips.push('<span class="chip sha">' + esc(s) + '</span>');
+        });
+        if (!chips.length) chips.push('<span class="chip empty">—</span>');
+        return '<div class="hy-row" data-key="' + esc(p.key) + '">' +
+          '<div class="hy-name">' + esc(p.name) + '<small>' + esc(p.house) + '</small></div>' +
+          '<div class="hy-chips">' + chips.join('') + '</div></div>';
+      }).join('');
+    } else {
+      var map = {}, order = [];
+      d.planets.forEach(function (p) {
+        (p.huayao || []).forEach(function (h) {
+          if (h.charAt(0) !== '天') return;
+          if (!map[h]) { map[h] = []; order.push(h); }
+          map[h].push(p.name);
+        });
+      });
+      if (!order.length) {
+        body.innerHTML = '<div class="empty-note">本盘无天星化曜数据</div>';
+        return;
+      }
+      body.innerHTML = order.map(function (yao) {
+        return '<div class="hy-row"><div class="hy-name">' + esc(yao) + '</div>' +
+          '<div class="hy-chips">' +
+          map[yao].map(function (n) { return '<span class="chip planet">' + esc(n) + '</span>'; }).join('') +
+          '</div></div>';
+      }).join('');
+    }
+  }
+
+  function descBody(desc) {
+    if (!desc) return '';
+    var i = desc.indexOf(':');
+    var s = i >= 0 ? desc.slice(i + 1) : desc;
+    return s.replace(/\s+/g, ' ').trim();
+  }
+
+  function renderHouses() {
+    var d = state.data;
+    $('houseList').innerHTML = d.houses.map(function (h) {
+      var planets = h.planets || [];
+      var sha = (h.shensha || []).filter(function (s) { return s !== h.stage; });
+      var pchips = planets.map(function (n) { return '<span class="chip planet">' + esc(n) + '</span>'; }).join('');
+      var schips = sha.map(function (s) { return '<span class="chip sha">' + esc(s) + '</span>'; }).join('');
+      var desc = descBody(h.desc);
+      return '<details class="house"' + (h.index === 0 ? ' open' : '') + '>' +
+        '<summary>' +
+        '<span class="h-arrow">▶</span>' +
+        '<span class="h-name">' + esc(h.name) + '</span>' +
+        '<span class="h-branch" style="color:' + (ELEM_COLOR[h.element] || '#ccc') + '">' + esc(h.branch) + '</span>' +
+        '<span class="h-stage">' + esc(h.stage || '') + '</span>' +
+        (pchips ? '<span class="h-planets">' + pchips + '</span>' : '') +
+        '</summary>' +
+        '<div class="house-body">' +
+        '<div class="h-meta">' +
+        '<span>宫主 <b>' + esc(h.ruler || '—') + '</b></span>' +
+        (h.purity ? '<span>' + esc(h.purity) + '宫</span>' : '') +
+        (h.strength ? '<span>' + esc(h.strength) + '</span>' : '') +
+        '<span>长生 <b>' + esc(h.stage || '—') + '</b></span>' +
+        '</div>' +
+        (desc ? '<p class="h-desc">' + esc(desc) + '</p>' : '') +
+        '<div class="h-chips">' + (schips || '<span class="chip empty">无神煞</span>') + '</div>' +
+        '</div></details>';
+    }).join('');
+  }
+
+  function renderPatterns() {
+    var pat = (state.data && state.data.patterns) || {};
+    function group(title, arr, cls) {
+      var chips = (arr || []).length
+        ? arr.map(function (s) { return '<span class="chip ' + cls + '">' + esc(s) + '</span>'; }).join('')
+        : '<span class="chip empty">无</span>';
+      return '<div class="pat-group"><div class="pat-title">' + title + '</div><div class="pat-chips">' + chips + '</div></div>';
+    }
+    $('patternBody').innerHTML = group('吉格', pat.good, 'good') + group('凶格', pat.bad, 'bad');
+  }
+
+  function renderTerms() {
+    var terms = (state.data && state.data.meta && state.data.meta.solarTerms) || [];
+    $('termsBody').innerHTML = terms.map(function (t) {
+      return '<div class="term"><b>' + esc(t.name) + '</b><span class="t-time">' + esc(t.time) + '</span></div>';
+    }).join('');
+  }
+
+  function renderLifeTab() {
+    var d = state.data, m = d.meta;
+    function pillarCards(list, small) {
+      return list.map(function (p) {
+        return '<div class="pillar"><div class="pl-label">' + esc(p.label) + '</div>' +
+          '<div class="pl-gz">' + esc(p.ganzhi) + '</div>' +
+          (p.nayin ? '<div class="pl-ny">' + esc(p.nayin) + '</div>' : '') + '</div>';
+      }).join('');
+    }
+    $('pillars').innerHTML = pillarCards(m.pillars || []);
+
+    var kvs = [];
+    kvs.push(['昼夜', m.dayNight + (m.day ? '（太阳在地平上）' : '（太阳在地平下）')]);
+    kvs.push(['月相', m.moonPhase.name + ' · ' + Number(m.moonPhase.angle).toFixed(1) + '°']);
+    kvs.push(['分宫制', m.method || '—']);
+    kvs.push(['计算法', m.mode || '—']);
+    if (d.hasNow) kvs.push(['流年日期', m.nowDate]);
+    kvs.push(['命宫', m.life.branch + '宫']);
+    $('lifeMeta').innerHTML = kvs.map(function (kv) {
+      return '<div class="kv"><span class="k">' + esc(kv[0]) + '</span><span class="v">' + esc(kv[1]) + '</span></div>';
+    }).join('');
+
+    var selfKv = [
+      ['命度 · 宫度', m.life.palace, true],
+      ['命度 · 宿度', m.life.xiu, false],
+      ['命宫地支', m.life.branch + m.life.element + ' · ' + (m.life.house || '命宫'), false],
+      ['身度 · 宫度', m.self.palace, true],
+      ['身度 · 宿度', m.self.xiu, false],
+      ['身宫地支', m.self.branch + m.self.element + ' · ' + (m.self.house || ''), false]
+    ];
+    $('lifeSelf').innerHTML = selfKv.map(function (kv) {
+      return '<div class="kv"><span class="k">' + esc(kv[0]) + '</span><span class="v' + (kv[2] ? ' serif' : '') + '">' + esc(kv[1]) + '</span></div>';
+    }).join('');
+
+    if (d.hasNow && m.nowPillars && m.nowPillars.length) {
+      $('nowCard').hidden = false;
+      var labels = ['年柱', '月柱', '日柱', '时柱'];
+      $('nowPillars').innerHTML = m.nowPillars.map(function (gz, i) {
+        return '<div class="pillar"><div class="pl-label">' + labels[i] + '</div>' +
+          '<div class="pl-gz">' + esc(gz) + '</div></div>';
+      }).join('');
+    } else {
+      $('nowCard').hidden = true;
+    }
+  }
+
+  // ---------- 城市搜索 ----------
+  var cityTimer = null, cityItems = [], cityHl = -1;
+  function showCityDrop() {
+    var q = $('inCity').value.trim();
+    apiCities(q, 12)
+      .then(function (res) {
+        cityItems = (res && res.cities) || [];
+        cityHl = -1;
+        var drop = $('cityDrop');
+        drop.innerHTML = '';
+        if (!cityItems.length) {
+          var e = document.createElement('div');
+          e.className = 'city-item empty';
+          e.textContent = '未找到匹配城市，可在「设置」中启用自定义经纬度';
+          drop.appendChild(e);
+        } else {
+          cityItems.forEach(function (c, i) {
+            var d = document.createElement('div');
+            d.className = 'city-item';
+            d.setAttribute('data-i', i);
+            var n = document.createElement('span'); n.className = 'ci-name'; n.textContent = c.city;
+            var co = document.createElement('span'); co.className = 'ci-country'; co.textContent = c.country;
+            var z = document.createElement('span'); z.className = 'ci-zone'; z.textContent = c.zone;
+            d.appendChild(n); d.appendChild(co); d.appendChild(z);
+            d.addEventListener('mousedown', function (ev) { ev.preventDefault(); pickCity(c); });
+            drop.appendChild(d);
+          });
+        }
+        drop.hidden = false;
+      })
+      .catch(function () { });
+  }
+  function hideCityDrop() { $('cityDrop').hidden = true; cityHl = -1; }
+  function pickCity(c) {
+    state.params.place = { country: c.country, city: c.city, zone: c.zone, lon: c.lon, lat: c.lat };
+    state.params.custom = false;
+    $('inCustom').checked = false;
+    $('inCity').value = c.city;
+    setZoneSelect(c.zone);
+    updateLocSummary();
+    hideCityDrop();
+  }
+  function keyCityDrop(e) {
+    var drop = $('cityDrop');
+    if (drop.hidden) return;
+    var nodes = drop.querySelectorAll('.city-item:not(.empty)');
+    if (!nodes.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      cityHl = (cityHl + (e.key === 'ArrowDown' ? 1 : -1) + nodes.length) % nodes.length;
+      Array.prototype.forEach.call(nodes, function (n, i) { n.classList.toggle('hl', i === cityHl); });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      var idx = cityHl < 0 ? 0 : cityHl;
+      var c = cityItems[idx];
+      if (c) pickCity(c);
+    } else if (e.key === 'Escape') {
+      hideCityDrop();
+    }
+  }
+
+  // ---------- 导出 ----------
+  function download(name, text, mime) {
+    if (BRIDGE) {
+      try {
+        var r = JSON.parse(BRIDGE.exportFile(name, mime || 'application/octet-stream', text));
+        if (!r || !r.ok) throw new Error((r && r.error) || '保存失败');
+        return r.saved || name;
+      } catch (e) {
+        castHint('导出失败：' + e.message);
+        return null;
+      }
+    }
+    var blob = new Blob([text], { type: mime || 'application/octet-stream' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 300);
+    return name;
+  }
+  function exportWheelSvg() {
+    if (!state.data) return;
+    var svg = $('chart').cloneNode(true);
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    var bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    bg.setAttribute('x', '0'); bg.setAttribute('y', '0');
+    bg.setAttribute('width', '1000'); bg.setAttribute('height', '1000');
+    bg.setAttribute('fill', '#131722');
+    svg.insertBefore(bg, svg.firstChild);
+    var text = new XMLSerializer().serializeToString(svg);
+    var saved = download('moira-wheel.svg', '<?xml version="1.0" encoding="UTF-8"?>\n' + text, 'image/svg+xml');
+    if (saved) castHint('已导出盘面 SVG：' + saved, true);
+  }
+  function exportMoiraSvg() {
+    if (BRIDGE) {
+      castHint('离线 App 版暂不支持 Moira 传统盘 SVG，请使用「盘面 SVG」或「JSON」导出');
+      return;
+    }
+    if (state.busy) return;
+    var p;
+    try { p = syncParamsFromForm(); } catch (e) { castHint(e.message); return; }
+    if (state.data && state.data.moiraSvg) {
+      download('moira-traditional.svg', state.data.moiraSvg, 'image/svg+xml');
+      castHint('已导出 Moira 传统盘 SVG', true);
+      return;
+    }
+    castHint('正在生成 Moira 传统盘…', true);
+    fetch('/api/compute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body: buildForm(p, { moiraSvg: '1' }).toString()
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (!res || !res.ok || !res.moiraSvg) throw new Error((res && res.error) || '生成失败');
+      state.data.moiraSvg = res.moiraSvg;
+      download('moira-traditional.svg', res.moiraSvg, 'image/svg+xml');
+      castHint('已导出 Moira 传统盘 SVG', true);
+    }).catch(function (e) { castHint('传统盘导出失败：' + e.message); });
+  }
+  function exportJson() {
+    if (!state.data) return;
+    var copy = clone(state.data);
+    if (copy.moiraSvg) delete copy.moiraSvg;
+    var saved = download('moira-chart.json', JSON.stringify(copy, null, 1), 'application/json');
+    if (saved) castHint('已导出 JSON：' + saved, true);
+  }
+
+  // ---------- 事件绑定 ----------
+  function activateTab(tab) {
+    if (['chart', 'life', 'settings', 'about'].indexOf(tab) < 0) tab = 'chart';
+    Array.prototype.forEach.call(document.querySelectorAll('#mainTabs .tab'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+    });
+    ['chart', 'life', 'settings', 'about'].forEach(function (t) {
+      $('tab-' + t).hidden = (t !== tab);
+    });
+  }
+  function bind() {
+    $('mainTabs').addEventListener('click', function (e) {
+      var btn = e.target.closest('.tab');
+      if (!btn) return;
+      activateTab(btn.getAttribute('data-tab'));
+    });
+    window.addEventListener('hashchange', function () {
+      activateTab(location.hash.replace('#', ''));
+    });
+
+    $('subtabs').addEventListener('click', function (e) {
+      var btn = e.target.closest('.sub');
+      if (!btn) return;
+      Array.prototype.forEach.call(this.querySelectorAll('.sub'), function (b) { b.classList.toggle('active', b === btn); });
+      var sec = $(btn.getAttribute('data-sec'));
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    $('btnCast').addEventListener('click', function () { compute(); });
+
+    $('btnBirthNow').addEventListener('click', function () {
+      var n = nowLocalInput(); // YYYY-MM-DDTHH:mm
+      $('inDate').value = n.slice(0, 10);
+      $('inTime').value = n.slice(11, 16);
+    });
+    $('btnNowFill').addEventListener('click', function () {
+      $('inNowTime').value = nowLocalInput();
+      $('inUseNow').checked = true;
+    });
+    $('inUseNow').addEventListener('change', function () {
+      if (this.checked && !$('inNowTime').value) $('inNowTime').value = nowLocalInput();
+      if (state.data) compute();
+    });
+
+    $('inCity').addEventListener('input', function () {
+      clearTimeout(cityTimer);
+      cityTimer = setTimeout(showCityDrop, 180);
+    });
+    $('inCity').addEventListener('focus', function () {
+      if (!$('cityDrop').hidden) return;
+      clearTimeout(cityTimer);
+      cityTimer = setTimeout(showCityDrop, 60);
+    });
+    $('inCity').addEventListener('keydown', keyCityDrop);
+    document.addEventListener('mousedown', function (e) {
+      if (!e.target.closest('.city-box')) hideCityDrop();
+    });
+
+    $('inCustom').addEventListener('change', function () {
+      state.params.custom = this.checked;
+      updateLocSummary();
+    });
+    ['inLon', 'inLat', 'inZone'].forEach(function (id) {
+      $(id).addEventListener('input', updateLocSummary);
+      $(id).addEventListener('change', updateLocSummary);
+    });
+
+    ['inDate', 'inTime', 'inName', 'inNowTime'].forEach(function (id) {
+      $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') compute(); });
+    });
+    $('inSex').addEventListener('change', function () { if (state.data) compute(); });
+
+    $('tableMode').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-m]');
+      if (!b) return;
+      state.tableMode = b.getAttribute('data-m');
+      Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+      renderPlanetTable();
+    });
+    $('huayaoMode').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-m]');
+      if (!b) return;
+      state.huayaoMode = b.getAttribute('data-m');
+      Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+      renderHuayao();
+    });
+
+    $('btnSvg').addEventListener('click', exportWheelSvg);
+    $('btnMoiraSvg').addEventListener('click', exportMoiraSvg);
+    $('btnJson').addEventListener('click', exportJson);
+
+    $('btnReset').addEventListener('click', function () {
+      try { localStorage.removeItem(STORE_KEY); } catch (e) { }
+      state.params = clone(DEFAULTS);
+      state.params.now = '';
+      fillInputs();
+      compute();
+    });
+
+    var rzTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(rzTimer);
+      rzTimer = setTimeout(drawStars, 150);
+    });
+  }
+
+  function loadZones() {
+    apiZones().then(function (res) {
+      var sel = $('inZone');
+      if (!sel || !res || !res.zones) return;
+      var cur = sel.value || state.params.zone || 'Asia/Shanghai';
+      sel.innerHTML = res.zones.map(function (z) {
+        return '<option value="' + esc(z) + '">' + esc(z) + '</option>';
+      }).join('');
+      var found = false;
+      for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === cur) { found = true; break; }
+      if (!found && cur) {
+        var o = document.createElement('option'); o.value = cur; o.textContent = cur; sel.appendChild(o);
+      }
+      sel.value = cur;
+    }).catch(function () { });
+  }
+
+  function init() {
+    if (BRIDGE) {
+      var mb = $('btnMoiraSvg');
+      if (mb) mb.style.display = 'none';
+    }
+    state.params = loadParams();
+    drawStars();
+    fillInputs();
+    bind();
+    loadZones();
+    // 若保存了尚未填入的 now 值，用当前时间补齐
+    if (!$('inNowTime').value) $('inNowTime').value = nowLocalInput();
+    if (location.hash) activateTab(location.hash.replace('#', ''));
+    compute();
+  }
+
+  if (document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

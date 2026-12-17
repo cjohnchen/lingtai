@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>灵台星海 · 排盘</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%23131722'/%3E%3Cpath d='M24 7 L27 21 L41 24 L27 27 L24 41 L21 27 L7 24 L21 21 Z' fill='%23d9b36a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="app">
+  <canvas id="stars" aria-hidden="true"></canvas>
+
+  <div class="app-layout">
+    <main class="stage">
+      <div class="stage-status" id="statusPill">
+        <span class="dot"></span><span id="statusText">加载本地引擎中，请稍等</span>
+      </div>
+
+      <div class="stage-wheel">
+        <svg id="chart" aria-label="七政四余星盘"></svg>
+        <div class="wheel-empty" id="wheelEmpty">正在排盘…</div>
+      </div>
+
+      <div class="stage-info" id="stageInfo"></div>
+      <div class="stage-legend">
+        <span><i class="lg-dot"></i>七政</span>
+        <span><i class="lg-ring"></i>四余</span>
+        <span><i class="lg-life"></i>命度 / 身度</span>
+        <span class="lg-hint">点击星曜可高亮</span>
+      </div>
+    </main>
+
+    <aside class="panel">
+      <header class="panel-top">
+        <a class="panel-brand" href="index.html">
+          <svg viewBox="0 0 48 48" width="26" height="26" aria-hidden="true">
+            <circle cx="24" cy="24" r="14" fill="none" stroke="#d9b36a" stroke-width="1.8"/>
+            <path d="M24 5 L27 21 L43 24 L27 27 L24 43 L21 27 L5 24 L21 21 Z" fill="#57bdb2" opacity=".9"/>
+            <circle cx="24" cy="24" r="2.4" fill="#d9b36a"/>
+          </svg>
+          <strong>灵台星海</strong>
+        </a>
+        <div class="panel-links">
+          <a href="index.html">首页</a>
+          <span class="panel-badge">Moira 内核</span>
+        </div>
+      </header>
+
+      <nav class="tabs" id="mainTabs" role="tablist">
+        <button class="tab active" data-tab="chart" role="tab">星盘</button>
+        <button class="tab" data-tab="life" role="tab">禄命</button>
+        <button class="tab" data-tab="settings" role="tab">设置</button>
+        <button class="tab" data-tab="about" role="tab">说明</button>
+      </nav>
+
+      <div class="toolbar">
+        <button id="btnSvg" class="tool" title="导出当前盘面 SVG">盘面 SVG</button>
+        <button id="btnMoiraSvg" class="tool" title="导出 Moira 传统星盘 SVG">传统盘</button>
+        <button id="btnJson" class="tool" title="导出排盘数据 JSON">JSON</button>
+        <span class="toolbar-spacer"></span>
+        <button id="btnCast" class="tool tool-accent" title="重新排盘">排盘</button>
+      </div>
+
+      <!-- ===== 星盘 ===== -->
+      <div class="tab-body" id="tab-chart">
+        <section class="control-card">
+          <div class="ctrl-row">
+            <span class="ctrl-label">生年</span>
+            <input type="date" id="inDate" class="in">
+            <input type="time" id="inTime" class="in in-time" step="60">
+            <button class="mini" id="btnBirthNow" title="填入当前日期时间">现在</button>
+          </div>
+          <div class="ctrl-row">
+            <label class="chk"><input type="checkbox" id="inUseNow"> 流年</label>
+            <input type="datetime-local" id="inNowTime" class="in in-grow">
+            <button class="mini" id="btnNowFill" title="填入当前日期时间">现在</button>
+          </div>
+          <div class="ctrl-row">
+            <span class="ctrl-label">地点</span>
+            <div class="city-box">
+              <input type="text" id="inCity" class="in in-grow" placeholder="搜索城市，如 上海 / 东京 / 纽约" autocomplete="off">
+              <div class="city-drop" id="cityDrop" hidden></div>
+            </div>
+          </div>
+          <div class="loc-summary" id="locSummary">—</div>
+          <div class="ctrl-msg" id="castHint"></div>
+        </section>
+
+        <div class="subtabs" id="subtabs">
+          <button class="sub active" data-sec="sec-planets">星曜</button>
+          <button class="sub" data-sec="sec-huayao">化曜</button>
+          <button class="sub" data-sec="sec-houses">神煞·十二宫</button>
+          <button class="sub" data-sec="sec-patterns">格局</button>
+          <button class="sub" data-sec="sec-terms">节气</button>
+        </div>
+
+        <section class="card" id="sec-planets">
+          <header class="card-head">
+            <h3>星曜表</h3>
+            <div class="seg" id="tableMode">
+              <button class="on" data-m="natal">本命</button>
+              <button data-m="now">流年</button>
+            </div>
+          </header>
+          <div class="table-wrap">
+            <table class="planet-table">
+              <thead>
+                <tr><th>星曜</th><th>宿度</th><th>宫度</th><th>宫位</th><th>庙旺</th><th>状态</th></tr>
+              </thead>
+              <tbody id="planetRows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card" id="sec-huayao">
+          <header class="card-head">
+            <h3>天星化曜</h3>
+            <div class="seg" id="huayaoMode">
+              <button class="on" data-m="star">按星体</button>
+              <button data-m="yao">按星曜</button>
+            </div>
+          </header>
+          <div id="huayaoBody" class="huayao-body"></div>
+        </section>
+
+        <section class="card" id="sec-houses">
+          <header class="card-head"><h3>本命神煞 · 十二宫</h3></header>
+          <div id="houseList" class="house-list"></div>
+        </section>
+
+        <section class="card" id="sec-patterns">
+          <header class="card-head"><h3>格局</h3></header>
+          <div id="patternBody" class="pattern-body"></div>
+        </section>
+
+        <section class="card" id="sec-terms">
+          <header class="card-head"><h3>节气 · 北京时间</h3></header>
+          <div id="termsBody" class="terms-grid"></div>
+        </section>
+      </div>
+
+      <!-- ===== 禄命 ===== -->
+      <div class="tab-body" id="tab-life" hidden>
+        <section class="card">
+          <header class="card-head"><h3>四柱</h3></header>
+          <div id="pillars" class="pillars"></div>
+        </section>
+        <section class="card">
+          <header class="card-head"><h3>命盘概要</h3></header>
+          <div id="lifeMeta" class="kv-grid"></div>
+        </section>
+        <section class="card" id="nowCard" hidden>
+          <header class="card-head"><h3>流年四柱</h3></header>
+          <div id="nowPillars" class="pillars pillars-sm"></div>
+        </section>
+        <section class="card">
+          <header class="card-head"><h3>命度 · 身度</h3></header>
+          <div id="lifeSelf" class="kv-grid"></div>
+        </section>
+      </div>
+
+      <!-- ===== 设置 ===== -->
+      <div class="tab-body" id="tab-settings" hidden>
+        <section class="card">
+          <header class="card-head"><h3>盘主</h3></header>
+          <div class="form-grid">
+            <label class="field"><span>姓名</span><input type="text" id="inName" class="in" placeholder="可不填"></label>
+            <label class="field"><span>性别</span>
+              <select id="inSex" class="in">
+                <option value="male">男</option>
+                <option value="female">女</option>
+              </select>
+            </label>
+          </div>
+        </section>
+        <section class="card">
+          <header class="card-head">
+            <h3>自定义经纬度</h3>
+            <label class="chk chk-right"><input type="checkbox" id="inCustom"> 启用</label>
+          </header>
+          <div class="form-grid" id="customFields">
+            <label class="field"><span>经度（东经为正）</span><input type="number" id="inLon" class="in" step="0.01" min="-180" max="180"></label>
+            <label class="field"><span>纬度（北纬为正）</span><input type="number" id="inLat" class="in" step="0.01" min="-90" max="90"></label>
+            <label class="field field-wide"><span>时区</span>
+              <select id="inZone" class="in"></select>
+            </label>
+          </div>
+          <p class="card-note">启用后不使用城市检索结果，直接以输入的经纬度排盘（时区仅影响本地时换算）。</p>
+        </section>
+        <section class="card">
+          <header class="card-head"><h3>本地数据</h3></header>
+          <div class="form-actions">
+            <button id="btnReset" class="tool">恢复默认参数</button>
+            <span class="card-note">输入参数仅保存在本机，不上传、不联网。</span>
+          </div>
+        </section>
+      </div>
+
+      <!-- ===== 说明 ===== -->
+      <div class="tab-body" id="tab-about" hidden>
+        <section class="card about-card">
+          <header class="card-head"><h3>关于本页</h3></header>
+          <p>本页是「灵台星海」离线 App 的开源重制版：以 Moira 原版引擎为内核，将排盘引擎、星历与界面全部内嵌在手机本地。</p>
+          <p>排盘、星曜表、天星化曜、本命神煞、格局与节气均由设备上的本地引擎实时计算，无需联网，不加载任何外部资源。</p>
+        </section>
+        <section class="card about-card">
+          <header class="card-head"><h3>内核与致谢</h3></header>
+          <p>排盘内核源自 <b>Moira</b>（七政四余与占星排盘程序）及其开源源码衍生版 <b>moira-modern</b>，星历采用 Swiss Ephemeris。</p>
+          <p>本版将 Moira 核心移植到 Android 离线运行，重写了 Web 封装、界面与圆盘渲染，未修改占星算法。遵循 GPL-2.0 许可证发布，源码随附。</p>
+          <ul class="about-links">
+            <li><a href="https://github.com/wrz1911/moira-modern" target="_blank" rel="noopener">github.com/wrz1911/moira-modern</a></li>
+            <li><a href="licenses/GPL_license.txt" target="_blank">GPL-2.0 许可证文本</a></li>
+            <li><a href="licenses/LGPL_license.txt" target="_blank">LGPL 许可证文本</a></li>
+            <li><a href="licenses/SEPL_license.txt" target="_blank">Swiss Ephemeris 许可证</a></li>
+          </ul>
+        </section>
+        <section class="card about-card">
+          <header class="card-head"><h3>读盘提示</h3></header>
+          <ul class="tips">
+            <li>外环二十八宿按四象分色：东（角亢氐房心尾箕）青、北（斗牛女虚危室壁）蓝、西（奎娄胃昴毕觜参）金、南（井鬼柳星张翼轸）赤。</li>
+            <li>十二地支自午居上，顺时针为午未申酉戌亥子丑寅卯辰巳；每一地支为一宫，命宫所在以金色标出。</li>
+            <li>内圈椭圆轨道为七政，小虚线轨道为四余（计、罗、炁、孛），白圈金环为命度与身度。</li>
+            <li>星曜表与圆盘联动：点击表中一行或盘上星曜可高亮对照。</li>
+          </ul>
+        </section>
+        <section class="card about-card">
+          <header class="card-head"><h3>免责声明</h3></header>
+          <p>排盘结果仅依传统七政四余规则与程序计算得出，仅供传统文化研究与个人兴趣参考。</p>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <script src="js/wheel.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

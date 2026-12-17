@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>灵台星海 · 七政四余排盘（Moira 开源内核）</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%23131722'/%3E%3Cpath d='M24 7 L27 21 L41 24 L27 27 L24 41 L21 27 L7 24 L21 21 Z' fill='%23d9b36a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="site-head">
+    <a class="brand" href="index.html">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="38" height="38">
+          <circle cx="24" cy="24" r="14" fill="none" stroke="#b4883f" stroke-width="1.6"/>
+          <circle cx="24" cy="24" r="9" fill="none" stroke="#b4883f" stroke-width="1" stroke-dasharray="2 3"/>
+          <path d="M24 5 L27 21 L43 24 L27 27 L24 43 L21 27 L5 24 L21 21 Z" fill="#3d8d85" opacity=".85"/>
+          <circle cx="24" cy="24" r="2.4" fill="#b4883f"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <strong>灵台星海</strong>
+        <em>STELLMARIUM</em>
+      </span>
+    </a>
+    <nav class="site-nav">
+      <a href="app.html">进入排盘</a>
+      <a href="#features">说明</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-left">
+        <p class="eyebrow"><span class="eyebrow-line"></span>离线版 · 七政四余排盘</p>
+        <h1 class="hero-title">
+          <span class="seal" aria-hidden="true"><span>观</span><span>象</span></span>
+          <span class="title-text">灵台星海</span>
+        </h1>
+        <p class="hero-sub">仰观七政四余，星盘随身而行。</p>
+        <p class="hero-desc">
+          以开源 Moira 为排盘内核的七政四余排盘：<br>
+          星盘、星曜表、天星化曜、本命神煞·十二宫与节气，皆在本地计算。
+        </p>
+        <div class="hero-cta">
+          <a class="btn-primary" href="app.html">
+            <span class="btn-arrow">→</span>
+            <span class="btn-label"><b>进入排盘</b><small>完全离线 · 星历与引擎内嵌</small></span>
+          </a>
+          <div class="cta-side">
+            <span>Moira 开源内核</span>
+            <a href="#features">查看实现说明 ↓</a>
+          </div>
+        </div>
+        <p class="hero-note">本页为以 Moira 源码重新封装的原型，不采集数据、不联网计算，仅供研究与学习。</p>
+      </div>
+      <div class="hero-wheel">
+        <div class="wheel-halo" aria-hidden="true"></div>
+        <svg id="heroWheel" aria-label="七政四余星盘示例"></svg>
+      </div>
+    </section>
+
+    <section class="stats-card" aria-label="概要">
+      <div class="stat">
+        <span class="stat-label">排盘引擎</span>
+        <strong>Moira 1.5</strong>
+        <span class="stat-sub">七政四余 · 传统星盘 / 分宫制</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">开源协议</span>
+        <strong>GPL-2.0</strong>
+        <span class="stat-sub">基于 zhoub/moira 与 moira-modern</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">计算方式</span>
+        <strong>本地离线引擎</strong>
+        <span class="stat-sub">无外部网络依赖 · 星历随源码携带</span>
+      </div>
+    </section>
+
+    <section class="features" id="features">
+      <h2 class="section-title">
+        <span class="section-icon" aria-hidden="true">盘</span>
+        <span>一版之内</span>
+        <i class="section-line"></i>
+        <span class="section-hint">依灵台星海布局，以原版 Moira 重做</span>
+      </h2>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <span class="feature-glyph">圆</span>
+          <h3>星盘</h3>
+          <p>外环二十八宿（四象分色）、十二地支与十二宫，内圈椭圆轨道排七政四余，标注命度、身度与流年星曜。</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-glyph">曜</span>
+          <h3>星曜表 · 天星化曜</h3>
+          <p>逐星列出宿度、宫度、庙旺与顺逆状态；天星化曜按星体或按星曜切换，附本命神煞。</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-glyph">煞</span>
+          <h3>本命神煞 · 十二宫</h3>
+          <p>命宫至相貌十二宫，列长生十二神、宫主、神煞与星座，另附格局、月相与二十四节气。</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <p>灵台星海（Moira 离线版）· 以 <a href="https://github.com/wrz1911/moira-modern" target="_blank" rel="noopener">moira-modern</a> / Moira 源码修改，遵循 GPL-2.0。</p>
+    <p><a href="licenses/GPL_license.txt">GPL 许可证</a> · <a href="licenses/LGPL_license.txt">LGPL</a> · <a href="licenses/SEPL_license.txt">Swiss Ephemeris 许可</a> · 排盘结果仅供参考</p>
+  </footer>
+
+  <script src="js/wheel.js"></script>
+  <script src="assets/sample.js"></script>
+  <script>
+    (function () {
+      var svg = document.getElementById('heroWheel');
+      try {
+        if (window.MOIRA_SAMPLE)
+          window.MoiraWheel.render(svg, window.MOIRA_SAMPLE, { theme: 'light', showHouses: false });
+      } catch (e) {
+        svg.innerHTML = '';
+      }
+    })();
+  </script>
+</body>
+</html>
