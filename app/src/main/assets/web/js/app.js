@@ -22,6 +22,7 @@
   var state = {
     params: null,
     data: null,
+    charts: null,
     highlight: null,
     tableMode: 'natal',
     huayaoMode: 'star',
@@ -301,14 +302,22 @@
     updateLocSummary();
     state.busy = true;
     $('btnCast').disabled = true;
-    setStatus('busy', '正在排盘…');
+    setStatus('busy', '正在排盘（黄道今宿盘 + 赤道恒星盘）…');
     castHint('');
-    apiCompute(buildForm(p, extra).toString()).then(function (res) {
-      if (!res || !res.ok) throw new Error((res && res.error) || '未知错误');
-      state.data = res;
+    var pT = clone(p); pT.zodiac = 'tropical';
+    var pS = clone(p); pS.zodiac = 'sidereal';
+    Promise.all([
+      apiCompute(buildForm(pT, extra).toString()),
+      apiCompute(buildForm(pS, extra).toString())
+    ]).then(function (results) {
+      var rt = results[0], rs = results[1];
+      if (!rt || !rt.ok) throw new Error((rt && rt.error) || '黄道今宿盘计算失败');
+      if (!rs || !rs.ok) throw new Error((rs && rs.error) || '赤道恒星盘计算失败');
+      state.charts = { tropical: rt, sidereal: rs };
+      state.data = p.zodiac === 'sidereal' ? rs : rt;
       state.highlight = null;
       $('wheelEmpty').hidden = true;
-      setStatus('ok', '本地引擎就绪 · 结果出于本机计算');
+      setStatus('ok', '本地引擎就绪 · 黄道今宿盘 + 赤道恒星盘双盘已计算');
       renderAll();
     }).catch(function (e) {
       setStatus('error', '排盘失败：' + e.message);
@@ -363,7 +372,7 @@
     renderPatterns();
     renderTerms();
     renderLifeTab();
-    if (window.MoiraInterpret) window.MoiraInterpret.render(state.data);
+    if (window.MoiraInterpret) window.MoiraInterpret.render(state.data, state.charts);
   }
 
   function termWindow(dateStr, terms) {
@@ -847,7 +856,7 @@
     ['chart', 'life', 'interpret', 'db', 'settings', 'about'].forEach(function (t) {
       $('tab-' + t).hidden = (t !== tab);
     });
-    if (tab === 'interpret' && window.MoiraInterpret) window.MoiraInterpret.onOpen(state.data);
+    if (tab === 'interpret' && window.MoiraInterpret) window.MoiraInterpret.onOpen(state.data, state.charts);
     if (tab === 'db' && window.MoiraDB) window.MoiraDB.onOpen();
   }
   function bind() {
