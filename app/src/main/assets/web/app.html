@@ -62,6 +62,7 @@
       <nav class="tabs" id="mainTabs" role="tablist">
         <button class="tab active" data-tab="chart" role="tab">星盘</button>
         <button class="tab" data-tab="life" role="tab">禄命</button>
+        <button class="tab" data-tab="interpret" role="tab">占断</button>
         <button class="tab" data-tab="db" role="tab">知识库</button>
         <button class="tab" data-tab="settings" role="tab">设置</button>
         <button class="tab" data-tab="about" role="tab">说明</button>
@@ -208,6 +209,11 @@
         </section>
       </div>
 
+      <!-- ===== 占断 ===== -->
+      <div class="tab-body" id="tab-interpret" hidden>
+        <div id="interpretBody"></div>
+      </div>
+
       <!-- ===== 知识库 ===== -->
       <div class="tab-body" id="tab-db" hidden>
         <section class="card db-search-card">
@@ -324,6 +330,7 @@
             <li>工具栏的「现代 / 传统」可切换盘面样式：现代盘为椭圆轨道七政四余盘；传统盘为浅色密排圆盘（外圈洞微大限圈、花瓣神煞、二十八宿、彩色十二宫、内盘星曜与中心命身度格）并显示传统盘摘要与大限。</li>
             <li>洞微大限（原版 Moira 十二限）：命宫限自出生起算，年数由命度在宫中的位置决定（9 + 命度/3 年，即童限，约 9–19 年）；出童限后依次行相貌 10、福德 11、官禄 15、迁移 8、疾厄 7、夫妻 11、奴仆 4.5、男女 4.5、田宅 4.5、兄弟 5、财帛 5 年。外圈展示各限起始年、逐年刻度与流年限度蓝条；「大限年份」为生年逢十的年龄刻度行（10岁、20岁……）。</li>
             <li>「知识库」页是内嵌的七政四余学习数据库：按《课程纲要》八部分 47 条细目组织纲要、纲目详解、学习笔记、术语与原文典籍（约 317 万字），支持全文检索、按类型/板块筛选、查看来源与复制；也可在页面脚本或调试控制台调用 <code>window.KnowledgeDB</code>（stats / outline / getItem / getDoc / search / glossary）。</li>
+            <li>「占断」页按内嵌知识库明文条件与当前盘面离线匹配：每条断语附原文引文与出处，可点开对应细目/详解核对；知识库未覆盖处明确标「资料未载」，知识库 4 条 ✗ 待补细目单独列出。十神化曜按知识库 03-1「生年干定十神化曜」重算，与星盘页化曜栏的 Moira 起例可能不同。该页仅供传统星命文化研究与兴趣参考，不作确定性宿命断言。</li>
             <li>星曜表与圆盘联动：点击表中一行或盘上星曜可高亮对照。</li>
           </ul>
         </section>
@@ -338,6 +345,7 @@
   <script src="js/wheel.js"></script>
   <script src="js/classic.js"></script>
   <script src="js/db.js"></script>
+  <script src="js/interpret.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

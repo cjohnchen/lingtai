@@ -363,6 +363,7 @@
     renderPatterns();
     renderTerms();
     renderLifeTab();
+    if (window.MoiraInterpret) window.MoiraInterpret.render(state.data);
   }
 
   function termWindow(dateStr, terms) {
@@ -839,13 +840,14 @@
 
   // ---------- 事件绑定 ----------
   function activateTab(tab) {
-    if (['chart', 'life', 'db', 'settings', 'about'].indexOf(tab) < 0) tab = 'chart';
+    if (['chart', 'life', 'interpret', 'db', 'settings', 'about'].indexOf(tab) < 0) tab = 'chart';
     Array.prototype.forEach.call(document.querySelectorAll('#mainTabs .tab'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-tab') === tab);
     });
-    ['chart', 'life', 'db', 'settings', 'about'].forEach(function (t) {
+    ['chart', 'life', 'interpret', 'db', 'settings', 'about'].forEach(function (t) {
       $('tab-' + t).hidden = (t !== tab);
     });
+    if (tab === 'interpret' && window.MoiraInterpret) window.MoiraInterpret.onOpen(state.data);
     if (tab === 'db' && window.MoiraDB) window.MoiraDB.onOpen();
   }
   function bind() {

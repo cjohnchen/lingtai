@@ -868,6 +868,12 @@
       }).catch(function (e) {
         if (status) status.textContent = '知识库加载失败：' + e.message;
       });
+    },
+    openItem: function (id) {
+      return ensureLoaded().then(function () { openItem(id); return true; });
+    },
+    openDoc: function (id, offset, query) {
+      return ensureLoaded().then(function () { openDoc(id, offset, query); return true; });
     }
   };
 
