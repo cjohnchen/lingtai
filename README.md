@@ -3,7 +3,7 @@
 全离线、独立运行的七政四余排盘 Android 应用：把 Moira 的排盘引擎去掉桌面 AWT/SWT/Swing 依赖后移植到 Android，内嵌前端、城市库、规则库与 Swiss Ephemeris 星历，无需电脑或网络即可排盘。
 
 - 包名：`org.athomeprojects.moira`
-- 版本：1.2.0 (versionCode 3)
+- 版本：1.4.0 (versionCode 5)
 - 支持：Android 8.0+（minSdk 26），targetSdk 34
 - 架构：纯 Java，无原生库，无第三方依赖；未申请 INTERNET 权限
 - 界面：「灵台星海」深色排盘台（WebView 加载内置 `assets/web/app.html`）
@@ -12,7 +12,7 @@
 ## 安装与使用
 
 ```bash
-adb install moira-offline-1.2.0.apk
+adb install moira-offline-1.4.0.apk
 ```
 
 或把 APK 传到手机后允许「安装未知来源应用」直接安装。首次启动会把 APK 内的引擎数据（约 37 MB）解包到应用私有目录，约需数秒；之后直接离线排盘。
@@ -21,7 +21,8 @@ adb install moira-offline-1.2.0.apk
 - 出生与流年的日期时间使用「年 / 月 / 日 / 时 / 分」下拉选择（1700–2300 年，自动按月份与闰年调整天数）。
 - 「星制」可选「黄道今宿制」（回归黄道 + 今宿，默认）或「赤道恒星制」（Moira 郑氏星案恒星制，恒星制/Ayanamsha）；切换后自动重排。
 - 盘面星曜名称（金木水火等）放大显示并加描边，移动端清晰可读。
-- 工具栏「现代 / 传统」可切换盘面样式（选择会记住）：默认「现代」为椭圆轨道七政四余盘；「传统」为密排圆盘（外围流年/神煞、二十八宿、彩色十二宫、星曜、中心命度/身度），并在下方显示「传统盘摘要」（四柱、节气、阳历/农历、实宫虚宫、童限、昼夜、真太阳时、日出日落、月出月落、经纬度）与十二格大限。
+- 工具栏「现代 / 传统」可切换盘面样式（选择会记住）：默认「现代」为椭圆轨道七政四余盘；「传统」为浅色素纸密排圆盘（深色顶栏、外圈洞微大限圈、花瓣形神煞环、二十八宿环、彩色十二宫、内盘星曜大字、中心命宫/身宫/命度/大限格），字体整体放大以适配手机；并在下方显示「传统盘摘要」（大限危度·太岁·小限·月限·躔月、四柱、节气、阳历/农历、实宫虚宫、童限、昼夜、真太阳时、日出日落、月出月落、经纬度）、大限（洞微十二限）与「大限年份」行（生年逢十的 10岁…90岁刻度）。
+- 「知识库」页：内嵌七政四余学习数据库，按《课程纲要》八部分 47 条细目组织纲要、纲目详解、学习笔记、术语与原文典籍（32 份文档，约 316.7 万字），支持全文检索（多词 AND、标题加权）、按类型（细目/纲目详解/学习笔记/原文/术语）与板块筛选、查看覆盖依据与来源、复制细目/全文；可用全局 `window.KnowledgeDB` 调用（`load()`、`stats()`、`outline()`、`getPart(id)`、`getItem(id)`、`getDoc(id)`、`docs(filter)`、`search(q, opts)`、`glossary(q)`）。
 - 「盘面 SVG」「JSON」导出会保存到 `下载/LingtaiXinghai/`（Android 10+）。
 - Android 8/9 上导出文件保存在应用专属外部目录 `Android/data/org.athomeprojects.moira/files/Download/`。
 - 说明：APK 版**不包含** Moira 传统星盘 SVG 导出。该功能依赖 jFreeSVG/AWT；按钮已隐藏，原「盘面 SVG」「JSON」可正常导出。
@@ -36,8 +37,9 @@ app/src/main/java/org/athomeprojects/
   swisseph/  Swiss Ephemeris Java 实现
   compat/    最小几何/图形替身：Point、Rectangle、Polygon、AffineTransform、Font、Graphics2D
 app/src/main/assets/
-  web/       灵台星海前端（app.html、index.html、css、js、licenses）
+  web/       灵台星海前端（app.html、index.html、css、js、data/knowledge.js、licenses）
   data/      cities.prop、moira_s.prop、ephe/（Swiss Ephemeris 星历）、WMM*.COF
+tools/        build_knowledge_db.py（从学习资料归档生成离线知识库 data/knowledge.js）
 keystore/    发布签名（演示用，见下）
 ```
 
@@ -50,8 +52,8 @@ keystore/    发布签名（演示用，见下）
 - `DiagramTip`：SWT `Point` 换成 `compat.Point`。
 - `City.loadCities`：硬编码的 `new FileInputStream("cities.prop")` 改为经 `FileIO.getFileName()` 解析到应用数据目录。
 - `AppIO`：用 `MoiraIO` 替代（`getURL` 指向应用私有目录，不再依赖 SWT 文件对话框与 `Moira` 主类）。
-- `ChartEngine`：来自 Web 版的同一封装，去掉 `ImageControl` / `moiraSvg` 分支，路径根指向 `files/moira-data`；新增 `zodiac` 参数（`tropical` 黄道今宿制 / `sidereal` 赤道恒星制），每次排盘前切换 `ChartMode.TRADITIONAL_MODE` / `SIDEREAL_MODE`，输出 `meta.zodiac` 与 `meta.zodiacMode`；1.2.0 起另从 Moira 内核字段输出 `meta.lunar`、`trueSolar`、`riseSet`、`location`、`solidHouses`、`weakHouses`、`childLimit`、`daXian`（仅读取与整理，不改算法/规则）。
-- 前端：所有绝对路径改为相对路径；`fetch()` 改为 `window.AndroidMoira` 同步 JSON 桥（`compute` / `cities` / `zones` / `exportFile`）；首页示例盘改为 `assets/sample.js` 内嵌；移动端排版修正（轮盘与信息条不再重叠）；出生/流年日期时间改为年月日时分下拉（含闰年联动）；新增星制选择；圆盘星曜标签 27px（选中 31px）+ 深色描边并加亮色；1.2.0 新增 `js/classic.js` 传统密排盘渲染与工具栏「现代 / 传统」切换（localStorage 记忆）、传统盘摘要与大限。
+- `ChartEngine`：来自 Web 版的同一封装，去掉 `ImageControl` / `moiraSvg` 分支，路径根指向 `files/moira-data`；新增 `zodiac` 参数（`tropical` 黄道今宿制 / `sidereal` 赤道恒星制），每次排盘前切换 `ChartMode.TRADITIONAL_MODE` / `SIDEREAL_MODE`，输出 `meta.zodiac` 与 `meta.zodiacMode`；1.2.0 起另从 Moira 内核字段输出 `meta.lunar`、`trueSolar`、`riseSet`、`location`、`solidHouses`、`weakHouses`、`childLimit`、`daXian`；1.4.0 按原版 `ChartData` 修正 `daXian` 为 **12 段**：首段命宫限（童限，天数取自 `getChildLimit`，年数 9+命度/3），其后相貌 10、福德 11、官禄 15、迁移 8、疾厄 7、夫妻 11、奴仆 4.5、男女 4.5、田宅 4.5、兄弟 5、财帛 5，每段起止日期按 `int(年数×365.25)` 天累积，并输出 `startAge/endAge`；有流年时另输出 `limitStart/limitNow/limitEnd`（流年岁首/当前/岁末在限环上的宿度，如「危12.1」）、`nowAge`、`taiSui`、`xiaoXian`、`yueXian`、`chanYue`。
+- 前端：所有绝对路径改为相对路径；`fetch()` 改为 `window.AndroidMoira` 同步 JSON 桥（`compute` / `cities` / `zones` / `exportFile`）；首页示例盘改为 `assets/sample.js` 内嵌；移动端排版修正（轮盘与信息条不再重叠）；出生/流年日期时间改为年月日时分下拉（含闰年联动）；新增星制选择；圆盘星曜标签 27px（选中 31px）+ 深色描边并加亮色；1.2.0 新增 `js/classic.js` 传统密排盘渲染与工具栏「现代 / 传统」切换（localStorage 记忆）、传统盘摘要与大限；1.3.0 重写 `classic.js` 为浅色素纸密排盘并整体放大星曜/宫位/宿度/中心文字，新增顶栏摘要与浅色面板主题；1.4.0 删除自创 60 年流年环，改为与原版一致的外圈洞微大限圈（十二限扇区、起始年、逐年刻度、当前限高亮、流年限度蓝弧与当前红针），摘要新增「大限 危度 / 太岁 / 小限 / 月限 / 躔月」与大限 12 格、大限年份行；新增知识库页 `js/db.js` + `data/knowledge.js`（懒加载，3.16M 字，8 部分 47 细目 32 文档）与 `window.KnowledgeDB` 调用接口。
 - 未改动占星算法与规则文件；默认黄道今宿制的排盘数值与桌面 Web 版一致（见验证）；赤道恒星制使用 Moira 原生 `ChartMode.SIDEREAL_MODE`。
 
 ## 构建
@@ -88,6 +90,11 @@ gradle assembleRelease
 8. **前端传统盘切换测试（1.2.0）**：Chrome 以 file:// 加载 `assets/web/app.html`，注入基于当前 `ChartEngine` 真实输出（今宿/恒星 × 本命/流年 4 组）的 mock。默认「现代」盘（11 个 `.mw-plabel`、无 `.mc-year`）；点「传统」后 body 加 `classic-mode`、显示传统盘摘要：`.mc-year` 24 个年份文本（2026 丙午 … 2081 辛丑）、神煞 75、二十八宿 28、星曜 11（罗木日炁水金火月计土孛），中心显示「命度 23辰金46'17 / 身度 10亥木22'20 / 命宫·辰宫」；摘要行四柱/节气/阳历/农历/实宫/虚宫/童限，附加格昼夜、真太阳时 11:06、日出日落、月出月落、经纬度、星制；大限 12 格当前 2017（28–38岁 福德 午）高亮；点击星曜标签高亮（font-size 31）；切「赤道恒星制」后中心变「命度 10辰金08'19 / 身度 26子土44'21」、大限高亮 2023（34–48岁 官禄 未）；勾选流年标注「流年 2026-12-17」；传统盘下导出 SVG（71,021 字符）/JSON（17,827 字符）成功；412px/360px 无横向溢出；刷新后 localStorage 保持传统模式；切回现代盘正常；全程无 JS 异常；截图见 `screenshots/chrome-v1.2-classic.png`、`chrome-v1.2-classic-info.png`。
 9. **APK 静态检查（1.2.0）**：`aapt dump badging` 显示包名 `org.athomeprojects.moira`、versionCode 3 / versionName 1.2.0；`apksigner verify` 通过（同证书 SHA-256 `9b931775…e16d7ce`）；APK 35,293,512 字节，sha256 `75da463c9d4aec3d676dbaa392e5eba3d53b460f916fad8e9df40fd16eafff2b`；含 `assets/web/js/classic.js`（17,798 字节），`app.html` 含 `wheelMode` 与传统盘摘要卡片；未申请 INTERNET 权限。
 10. **Android 模拟器实测（1.2.0）**：Android 11（API 30，x86_64，1GB RAM）TCG 模拟器安装 `app-release.apk`（versionCode 3 / versionName 1.2.0）成功；启动后 `MoiraBridge: Moira engine ready`，恢复上次参数（1991-06-15 12:00、赤道恒星制、流年 2026-12-17）并显示现代盘；点「传统」后切换为传统密排盘（无障碍标签「七政四余传统星盘」，含流年环、神煞、二十八宿、彩色十二宫、星曜与中心命度 09辰金53'43 / 身度 16未月51'44）；下方「传统盘摘要」显示 四柱乾造 辛未 甲午 丙辰 甲午 沙中土命、节气 芒种 06-06 20:38 · 夏至 06-22 13:19、阳历 1991年06月15日 12:00、农历 辛未年五月初四日午时、实宫 未 午 辰 午、虚宫 亥 辰 子 辰、童限 12年3个月21天·出限 2003-10-01、昼夜 昼生、真太阳时 11:06、日出/日落 04:50/18:59、月出/月落 07:35/21:38、经纬度 121.47°E 31.23°N、星制 赤道恒星制；大限 12 格当前 2024（34–48岁 官禄 未）高亮；切回「现代」显示椭圆轨道盘；强制停止并重启 App 后仍保持「传统」盘（localStorage）；无崩溃日志；截图见 `screenshots/emulator-v1.2-home.png`、`emulator-v1.2-classic.png`、`emulator-v1.2-classic-info.png`。
+12. **洞微大限修正测试（1.3.0）**：JVM 以 1971-11-04 21:20 上海、赤道恒星制、流年 2026-12-17 排盘，`daXian` 为 13 格：童限 1971–1990（18年4个月17天，出限 1990-03-16）→ 命宫 1990–2005（15年，申）→ 相貌 2005–2015（10年，酉）→ 福德 2015–2026（11年，戌）→ 官禄 2026–2041（15年，亥）→ 迁移（8年，子）→ 疾厄（7年，丑）→ 夫妻（11年，寅）→ 奴仆/男女/田宅（各4.5年，卯/辰/巳）→ 兄弟/财帛（各5年，午/未）；2026 年落入官禄限，与参考截图「2026 官禄亥限」吻合，修正了旧版童限后直接跳相貌、漏掉命宫 15 年的错误。
+13. **传统盘新版式测试（1.3.0）**：Chrome 以 file:// 加载新版 `assets/web/app.html` 并注入真实 `ChartEngine` 输出（1971-11-04 21:20 上海、赤道恒星制、流年 2026-12-17）。结果：深色顶栏显示四柱「辛戊癸癸 / 亥戌巳亥 · 乾造」、童限「18年4个月17天」、「2026丙午 · 56岁」、命宫「申 28°05′」、身宫「酉 21°30′」；圆盘为浅色素纸底，外圈 60 年流年环（2021 起每 5 年标注，2026 红字高亮）、12 瓣神煞环、28 宿等分环、12 色宫位环（宫名 18.5、地支 30）、内盘星曜（七政 40、四余 34，选中放大）、中心格（命宫/身宫/命度/大限 官禄 亥）；传统摘要与大限 13 格中 2026「56–70岁 官禄 亥」高亮；390px 与 1280px 视口无横向溢出、无 JS 异常；题图截图见 `screenshots/chrome-v1.3-classic.png`。
+14. **APK 静态检查（1.3.0）**：`aapt dump badging` 显示包名 `org.athomeprojects.moira`、versionCode 4 / versionName 1.3.0、minSdk 26 / targetSdk 34；`apksigner verify` 通过（同证书 SHA-256 `9b931775…e16d7ce`）；APK 35,296,048 字节，sha256 `3313169a16e2190363242b9d6d667135ab981a78c0da2e58bf0ad5d32d70546a`，md5 `e465df498927571ca273dd0ea0c03ff6`；APK 内 `assets/web/js/classic.js` 含「浅色纸本」新版、`app.html` 含「洞微大限」说明。
+15. **大限年份修正与知识库测试（1.4.0）**：JVM 以 1971-11-04 21:20 上海、赤道恒星制、流年 2026-12-17 排盘，`daXian` 为 12 段：命宫·童限 1971-11-04→1990-03-16（申，18.4年，1–19岁）、相貌 1990→2000（酉，20–29岁）、福德 2000→2011（戌，30–40岁）、官禄 2011→2026（亥，41–55岁）、迁移 2026-03-14→2034-03-14（子，56–63岁，2026-12-17 当前）、疾厄 2034→2041（丑，64–70岁）、夫妻 2041→2052（寅，71–81岁）、奴仆 2052→2056（卯，82–85岁）、男女 2056→2061（辰，86–90岁）、田宅 2061→2065（巳，91–94岁）、兄弟 2065→2070（午，95–99岁）、财帛 2070→2075（未，100–104岁）；`nowAge=56`、`taiSui=丙午`、`xiaoXian=丑`、`yueXian=亥`、`chanYue=木（亥，室火）`、`limitStart=危12.1`、`limitNow=危8.8`、`limitEnd=危8.7`。前端（Chrome file:// + 真实引擎 mock）传统盘：顶栏四柱/童限/2026丙午·56岁/命宫身宫正常；摘要行「大限 危12.1 / 太岁 丙午 / 小限 丑 / 月限 亥 / 躔月 木」；大限 12 格高亮 2026「56–63岁 迁移 子」；「大限年份」1981…2061 / 10岁…90岁 一行 9 格，2021（50岁）高亮；外圈为十二限大限圈（各限起始年与宫名对齐地支、当前迁移扇区高亮、流年限度蓝弧与红针）；420px 与 1400px 视口无横向溢出。知识库页：懒加载 `data/knowledge.js` 后显示「8 板块 · 47 细目 · 32 文档 · 316.7 万字」，8 部分 47 条细目全部渲染（●31 / ○12 / ✗4），搜索「洞微大限」12 条、点击进入细目详情（覆盖依据、详解、资料链接、复制）；「张果星宗」48 条；文档视图 32 份；术语 18 条 + 口诀正文；原文分页阅读器（星海词林 1,943,823 字 → 214 段，上一段/下一段正常）；API 视图 4 个示例按钮输出正常；`window.KnowledgeDB` 的 `stats/outline/getItem/getDoc/search/glossary/load` 均返回预期数据；全程无 JS 异常。
+16. **APK 静态检查（1.4.0）**：`aapt dump badging` 显示包名 `org.athomeprojects.moira`、versionCode 5 / versionName 1.4.0、minSdk 26 / targetSdk 34；`apksigner verify` 通过（APK Signature Scheme v2，同证书 SHA-256 `9b931775…e16d7ce`）；APK 38,488,743 字节，sha256 `248372514de444a63636db8cc9cfb04b7d42d1b8a43e4986e893578f15e17ab8`，md5 `dd7c0c16724808dbe837cdf6aad267c9`；APK 内新增 `assets/web/data/knowledge.js`（7,912,512 字节）与 `assets/web/js/db.js`（35,901 字节），`app.html` 含「知识库」标签与 `#tab-db`，`css/app.css` 含 `.db-*` 样式，无 INTERNET 权限。
 11. **说明**：模拟器采用纯软件 TCG，运行很慢（不反映真机性能）。真机性能会明显更好；若遇到问题可抓取 `adb logcat -s MoiraApp MoiraBridge MoiraAssetCopier` 定位。
 
 ## 许可与致谢

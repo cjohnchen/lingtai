@@ -467,47 +467,151 @@ public class ChartEngine {
 
             double[] limitSeq = (double[]) cf("limit_seq");
             String[] yearSigns = Resource.getStringArray("birth_year_signs");
+            // 洞微大限（原版 Moira / 经典十二限）：命宫限自出生起算，年数由命度定
+            // （童限）；出童限后依次行相貌10、福德11、官禄15、迁移8、疾厄7、
+            // 夫妻11、奴仆4.5、男女4.5、田宅4.5、兄弟5、财帛5，共十二段。
+            final long DAY_MS = 86400000L;
+            java.util.Calendar cal0 = java.util.Calendar
+                    .getInstance(java.util.TimeZone.getTimeZone("GMT"));
+            cal0.clear();
+            cal0.set(birthDay[0], birthDay[1] - 1, birthDay[2], 0, 0, 0);
+            long birthMs = cal0.getTimeInMillis();
+            long[] bounds = new long[13];
+            bounds[0] = birthMs;
+            bounds[1] = birthMs + (long) childDays * DAY_MS;
+            for (int i = 1; i < 12; i++) {
+                double yy = (limitSeq != null && i < limitSeq.length) ? limitSeq[i] : 5.0;
+                int dd = (int) (yy * 365.25);
+                bounds[i + 1] = bounds[i] + (long) dd * DAY_MS;
+            }
             List<Object> dx = new ArrayList<>();
-            double elapsedDays = 0;
             for (int i = 0; i < 12; i++) {
-                double durDays = (i == 0) ? childDays
-                        : ((limitSeq != null && i < limitSeq.length ? limitSeq[i]
-                                : 10.0) * 365.25);
-                long sDays = Math.round(elapsedDays);
-                long eDays = Math.round(elapsedDays + durDays);
+                long sMs = bounds[i], eMs = bounds[i + 1];
                 java.util.Calendar cs = java.util.Calendar
                         .getInstance(java.util.TimeZone.getTimeZone("GMT"));
-                cs.clear();
-                cs.set(birthDay[0], birthDay[1] - 1, birthDay[2], 0, 0, 0);
-                cs.add(java.util.Calendar.DAY_OF_YEAR, (int) sDays);
-                java.util.Calendar ce = (java.util.Calendar) cs.clone();
-                ce.add(java.util.Calendar.DAY_OF_YEAR,
-                        (int) Math.max(1, eDays - sDays));
-                int bIdx = (mingIdx - i + 12) % 12;
+                cs.setTimeInMillis(sMs);
+                java.util.Calendar ce = java.util.Calendar
+                        .getInstance(java.util.TimeZone.getTimeZone("GMT"));
+                ce.setTimeInMillis(eMs);
+                int bIdx = (mingIdx - i + 1200) % 12;
                 Map<String, Object> dm = new LinkedHashMap<>();
                 dm.put("index", i);
-                dm.put("name", i == 0 ? "童限"
-                        : (yearSigns != null && i < yearSigns.length ? yearSigns[i]
-                                : ""));
+                String nm = (yearSigns != null && i < yearSigns.length) ? yearSigns[i] : "";
+                if (nm == null || nm.isEmpty())
+                    nm = (i == 0) ? "命宫" : "";
+                dm.put("name", nm);
+                dm.put("child", i == 0);
                 dm.put("branch", zodiac[bIdx]);
                 dm.put("branchIndex", bIdx);
-                dm.put("years", Math.round(durDays / 365.25 * 10) / 10.0);
+                double yearsVal = (eMs - sMs) / (DAY_MS * 365.25);
+                dm.put("years", Math.round(yearsVal * 10) / 10.0);
+                int sY = cs.get(java.util.Calendar.YEAR);
+                int eY = ce.get(java.util.Calendar.YEAR);
                 dm.put("startDate", String.format(java.util.Locale.ROOT,
-                        "%04d-%02d-%02d", cs.get(java.util.Calendar.YEAR),
-                        cs.get(java.util.Calendar.MONTH) + 1,
+                        "%04d-%02d-%02d", sY, cs.get(java.util.Calendar.MONTH) + 1,
                         cs.get(java.util.Calendar.DAY_OF_MONTH)));
                 dm.put("endDate", String.format(java.util.Locale.ROOT,
-                        "%04d-%02d-%02d", ce.get(java.util.Calendar.YEAR),
-                        ce.get(java.util.Calendar.MONTH) + 1,
+                        "%04d-%02d-%02d", eY, ce.get(java.util.Calendar.MONTH) + 1,
                         ce.get(java.util.Calendar.DAY_OF_MONTH)));
-                dm.put("startYear", cs.get(java.util.Calendar.YEAR));
-                dm.put("endYear", ce.get(java.util.Calendar.YEAR));
-                dm.put("startAge", (int) Math.round(sDays / 365.25) + 1);
-                dm.put("endAge", Math.max((int) Math.round(eDays / 365.25), 1));
+                dm.put("startYear", sY);
+                dm.put("endYear", eY);
+                int sa = sY - birthDay[0] + 1;
+                int ea = eY - birthDay[0];
+                if (ea < sa)
+                    ea = sa;
+                dm.put("startAge", sa);
+                dm.put("endAge", ea);
                 dx.add(dm);
-                elapsedDays += durDays;
             }
             meta.put("daXian", dx);
+
+            // 流年限度（原版 limit：流年岁首在限环上的度数）与太岁/小限/月限/躔月
+            if (!Arrays.equals(nowDay, birthDay)) {
+                java.util.Calendar tc = java.util.Calendar
+                        .getInstance(java.util.TimeZone.getTimeZone("GMT"));
+                final long[] tms = new long[3];
+                tc.clear();
+                tc.set(nowDay[0], 0, 1, 0, 0, 0);
+                tms[0] = tc.getTimeInMillis();
+                tc.clear();
+                tc.set(nowDay[0], nowDay[1] - 1, nowDay[2],
+                        nowDay.length > 3 ? nowDay[3] : 0,
+                        nowDay.length > 4 ? nowDay[4] : 0);
+                tms[1] = tc.getTimeInMillis();
+                tc.clear();
+                tc.set(nowDay[0] + 1, 0, 1, 0, 0, 0);
+                tms[2] = tc.getTimeInMillis();
+                double lifeFloor = Math.floor(life / 30.0) * 30.0;
+                double[] vals = new double[3];
+                for (int k = 0; k < 3; k++) {
+                    int i = 0;
+                    while (i < 11 && tms[k] >= bounds[i + 1])
+                        i++;
+                    double f = (tms[k] - bounds[i])
+                            / (double) (bounds[i + 1] - bounds[i]);
+                    if (f < 0)
+                        f = 0;
+                    if (f > 1)
+                        f = 1;
+                    double local = 30.0 * f + i * 30.0;
+                    double val = lifeFloor - local + 30.0;
+                    val = ((val % 360.0) + 360.0) % 360.0;
+                    vals[k] = val;
+                }
+                meta.put("limitStart", limitDegreeInfo(vals[0], stellarPos,
+                        halfStellar, fullStellar));
+                meta.put("limitNow", limitDegreeInfo(vals[1], stellarPos,
+                        halfStellar, fullStellar));
+                meta.put("limitEnd", limitDegreeInfo(vals[2], stellarPos,
+                        halfStellar, fullStellar));
+                int age = nowDay[0] - birthDay[0] + 1;
+                meta.put("nowAge", age);
+                if (nowPoles != null && nowPoles.length > ChartData.YEAR_POLE
+                        && nowPoles[ChartData.YEAR_POLE] != null)
+                    meta.put("taiSui", nowPoles[ChartData.YEAR_POLE]);
+                double smallLon = norm(life + (age - 1) * 30.0);
+                Map<String, Object> xm = new LinkedHashMap<>();
+                int sb = branchIndex(smallLon);
+                xm.put("lon", smallLon);
+                xm.put("branch", zodiac[sb]);
+                xm.put("branchIndex", sb);
+                meta.put("xiaoXian", xm);
+                try {
+                    int[] nowLunar = (int[]) cf("now_lunar_date");
+                    int[] birthLunar = (int[]) cf("lunar_date");
+                    if (nowLunar != null && birthLunar != null
+                            && nowLunar.length >= 2 && birthLunar.length >= 2) {
+                        int idx = nowLunar[1] - birthLunar[1];
+                        if (idx < 0) {
+                            idx += 12;
+                            idx += age - 2;
+                        } else {
+                            idx += age - 1;
+                        }
+                        double monthLon = norm(life + idx * 30.0);
+                        Map<String, Object> mm = new LinkedHashMap<>();
+                        int mb = branchIndex(monthLon);
+                        mm.put("lon", monthLon);
+                        mm.put("branch", zodiac[mb]);
+                        mm.put("branchIndex", mb);
+                        meta.put("yueXian", mm);
+                    }
+                } catch (Exception ignored) {
+                }
+                double moonLon = birthPos[ChartData.MOON];
+                if (nowPos != null && nowPos.length > ChartData.MOON
+                        && Calculate.isValid(nowPos[ChartData.MOON]))
+                    moonLon = nowPos[ChartData.MOON];
+                Map<String, Object> chm = new LinkedHashMap<>();
+                int cb = branchIndex(moonLon);
+                chm.put("lon", moonLon);
+                chm.put("branch", zodiac[cb]);
+                chm.put("branchIndex", cb);
+                chm.put("element", fullZodiac[cb].length() > 1
+                        ? fullZodiac[cb].substring(1) : "");
+                chm.put("xiu", cal.formatDegree(moonLon, stellarPos, fullStellar, true));
+                meta.put("chanYue", chm);
+            }
         } catch (Exception ignored) {
         }
 
@@ -755,6 +859,45 @@ public class ChartEngine {
 
     private static String houseNameOf(double lon, int mingIdx, String[] cuspsName) {
         return cuspsName[houseIndex(lon, mingIdx)];
+    }
+
+    private static Map<String, Object> limitDegreeInfo(double lon,
+            double[] stellarPos, String[] halfStellar, String[] fullStellar) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        int n = stellarPos != null ? stellarPos.length : 0;
+        int idx = 0;
+        double start = 0;
+        if (n > 0) {
+            idx = n - 1;
+            for (int i = 0; i < n; i++) {
+                double s0 = stellarPos[i];
+                double e0 = (i + 1 < n) ? stellarPos[i + 1] : stellarPos[0] + 360.0;
+                double v = lon;
+                if (v < s0)
+                    v += 360.0;
+                if (v >= s0 && v < e0) {
+                    idx = i;
+                    start = s0;
+                    break;
+                }
+            }
+        }
+        String nm = "";
+        if (halfStellar != null && idx < halfStellar.length
+                && halfStellar[idx] != null && !halfStellar[idx].isEmpty())
+            nm = halfStellar[idx];
+        else if (fullStellar != null && idx < fullStellar.length
+                && fullStellar[idx] != null && !fullStellar[idx].isEmpty())
+            nm = fullStellar[idx].substring(0, 1);
+        double diff = lon - start;
+        if (diff < 0)
+            diff += 360.0;
+        double rd = Math.round(diff * 10) / 10.0;
+        m.put("xiu", nm);
+        m.put("deg", rd);
+        m.put("text", nm + String.format(java.util.Locale.ROOT, "%.1f", rd));
+        m.put("lon", Math.round(lon * 1000) / 1000.0);
+        return m;
     }
 
     private static String formatDateArr(int[] d) {

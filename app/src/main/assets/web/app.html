@@ -16,6 +16,19 @@
         <span class="dot"></span><span id="statusText">加载本地引擎中，请稍等</span>
       </div>
 
+      <div class="classic-top" id="classicTop" hidden>
+        <div class="ct-bar">
+          <span class="ct-left" id="ctLeft">七政四余</span>
+          <strong class="ct-title">七政四余</strong>
+          <span class="ct-right" id="ctRight">—</span>
+        </div>
+        <div class="ct-meta">
+          <div class="ct-col ct-birth" id="ctBirth"></div>
+          <div class="ct-col ct-mid" id="ctMid"></div>
+          <div class="ct-col ct-life" id="ctLife"></div>
+        </div>
+      </div>
+
       <div class="stage-wheel">
         <svg id="chart" aria-label="七政四余星盘"></svg>
         <div class="wheel-empty" id="wheelEmpty">正在排盘…</div>
@@ -49,6 +62,7 @@
       <nav class="tabs" id="mainTabs" role="tablist">
         <button class="tab active" data-tab="chart" role="tab">星盘</button>
         <button class="tab" data-tab="life" role="tab">禄命</button>
+        <button class="tab" data-tab="db" role="tab">知识库</button>
         <button class="tab" data-tab="settings" role="tab">设置</button>
         <button class="tab" data-tab="about" role="tab">说明</button>
       </nav>
@@ -113,9 +127,12 @@
             <h3>传统盘摘要</h3>
             <span class="classic-mode-label" id="classicModeLabel">—</span>
           </header>
+          <div id="classicLimit" class="classic-limit"></div>
           <div id="classicRows" class="classic-rows"></div>
-          <div class="classic-subhead">大限</div>
+          <div class="classic-subhead">大限（洞微十二限）</div>
           <div id="classicDaXian" class="daxian-track"></div>
+          <div class="classic-subhead">大限年份</div>
+          <div id="classicDecade" class="decade-track"></div>
         </section>
 
         <div class="subtabs" id="subtabs">
@@ -191,6 +208,57 @@
         </section>
       </div>
 
+      <!-- ===== 知识库 ===== -->
+      <div class="tab-body" id="tab-db" hidden>
+        <section class="card db-search-card">
+          <header class="card-head">
+            <h3>七政四余知识库</h3>
+            <span class="db-stats" id="dbStats">—</span>
+          </header>
+          <p class="card-note">按《课程纲要》八部分 47 条细目组织：纲要、纲目详解、学习笔记、术语与原文典籍，全部内嵌离线可查。</p>
+          <div class="db-search-row">
+            <input type="search" id="dbQuery" class="in db-query" placeholder="全文检索：如 洞微大限 / 飞限 / 天官 / 星学大成" autocomplete="off">
+            <button class="mini" id="dbClear" title="清空">清空</button>
+          </div>
+          <div class="db-filter-row">
+            <div class="seg seg-sm db-type-seg" id="dbType">
+              <button class="on" data-t="all">全部</button>
+              <button data-t="细目">细目</button>
+              <button data-t="纲目详解">纲目详解</button>
+              <button data-t="学习笔记">学习笔记</button>
+              <button data-t="原文">原文</button>
+              <button data-t="术语">术语</button>
+            </div>
+            <select id="dbPart" class="in db-part-sel" title="按板块筛选"></select>
+          </div>
+          <div class="db-status" id="dbStatus"></div>
+        </section>
+
+        <section class="card db-browse">
+          <header class="card-head">
+            <h3 id="dbBrowseTitle">浏览</h3>
+            <div class="seg" id="dbView">
+              <button class="on" data-v="outline">纲要细目</button>
+              <button data-v="docs">全部文档</button>
+              <button data-v="terms">术语速查</button>
+              <button data-v="api">调用 API</button>
+            </div>
+          </header>
+          <div id="dbOutline" class="db-outline"></div>
+          <div id="dbDocs" class="db-docs" hidden></div>
+          <div id="dbTerms" class="db-terms" hidden></div>
+          <div id="dbApi" class="db-api" hidden></div>
+        </section>
+
+        <section class="card db-results-card" id="dbResultsCard" hidden>
+          <header class="card-head">
+            <h3>检索结果</h3>
+            <span class="db-stats" id="dbResultCount"></span>
+          </header>
+          <div id="dbResults" class="db-results"></div>
+        </section>
+      </div>
+
       <!-- ===== 设置 ===== -->
       <div class="tab-body" id="tab-settings" hidden>
         <section class="card">
@@ -253,7 +321,9 @@
             <li>十二地支自午居上，顺时针为午未申酉戌亥子丑寅卯辰巳；每一地支为一宫，命宫所在以金色标出。</li>
             <li>内圈椭圆轨道为七政，小虚线轨道为四余（计、罗、炁、孛），白圈金环为命度与身度。</li>
             <li>「星制」可选黄道今宿制（回归黄道 + 今宿，默认）或赤道恒星制（郑氏星案恒星制）；切换后自动重算。</li>
-            <li>工具栏的「现代 / 传统」可切换盘面样式：现代盘为椭圆轨道七政四余盘；传统盘为密排圆盘（流年、神煞、二十八宿、彩色十二宫、星曜、命度）并显示传统盘摘要与大限。</li>
+            <li>工具栏的「现代 / 传统」可切换盘面样式：现代盘为椭圆轨道七政四余盘；传统盘为浅色密排圆盘（外圈洞微大限圈、花瓣神煞、二十八宿、彩色十二宫、内盘星曜与中心命身度格）并显示传统盘摘要与大限。</li>
+            <li>洞微大限（原版 Moira 十二限）：命宫限自出生起算，年数由命度在宫中的位置决定（9 + 命度/3 年，即童限，约 9–19 年）；出童限后依次行相貌 10、福德 11、官禄 15、迁移 8、疾厄 7、夫妻 11、奴仆 4.5、男女 4.5、田宅 4.5、兄弟 5、财帛 5 年。外圈展示各限起始年、逐年刻度与流年限度蓝条；「大限年份」为生年逢十的年龄刻度行（10岁、20岁……）。</li>
+            <li>「知识库」页是内嵌的七政四余学习数据库：按《课程纲要》八部分 47 条细目组织纲要、纲目详解、学习笔记、术语与原文典籍（约 317 万字），支持全文检索、按类型/板块筛选、查看来源与复制；也可在页面脚本或调试控制台调用 <code>window.KnowledgeDB</code>（stats / outline / getItem / getDoc / search / glossary）。</li>
             <li>星曜表与圆盘联动：点击表中一行或盘上星曜可高亮对照。</li>
           </ul>
         </section>
@@ -267,6 +337,7 @@
 
   <script src="js/wheel.js"></script>
   <script src="js/classic.js"></script>
+  <script src="js/db.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

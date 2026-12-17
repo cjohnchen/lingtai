@@ -1,4 +1,4 @@
-/* 灵台星海 · 传统密排盘渲染（流年/神煞/二十八宿/彩色十二宫/星曜/命度） */
+/* 灵台星海 · 传统密排盘（浅色纸本 · 大字号 · 流年/神煞/28宿/彩宫/星曜/命度） */
 (function () {
   'use strict';
 
@@ -11,28 +11,34 @@
   ('井鬼柳星张翼轸').split('').forEach(function (c) { XIANG[c] = 'south'; });
 
   var C = {
-    bg: '#101522',
-    ring: '#a98d5c',
-    ringSoft: 'rgba(169,141,92,.42)',
-    ringFaint: 'rgba(169,141,92,.20)',
-    gold: '#d9b36a',
-    gold2: '#f0d193',
-    text: '#e0d8c6',
-    muted: '#a09a8b',
-    faint: '#777267',
-    xiuBg: '#151b2d',
-    innerA: '#171e31',
-    innerB: '#111727',
-    halo: '#101522',
-    accent: '#d9b36a',
-    sel: '#ffe0a3',
-    elem: { '火': '#b84a3b', '金': '#c19848', '水': '#3d6c9f', '木': '#3c8565', '土': '#8f6b4a', '日': '#c9713c', '月': '#6a7fa5' },
+    bgOuter: '#f3ead5',
+    bgInner: '#fffdf6',
+    paper: '#fbf6e8',
+    halo: '#fffaf0',
+    ink: '#32220f',
+    ink2: '#594225',
+    ink3: '#7d6441',
+    line: '#8a6a3b',
+    lineSoft: 'rgba(122,89,44,.55)',
+    lineFaint: 'rgba(122,89,44,.26)',
+    gold: '#a8762a',
+    red: '#ae3729',
+    blue: '#35659b',
+    teal: '#1d756f',
+    petalA: '#fffbf2',
+    petalB: '#f7eedb',
+    xiuA: '#fbf3e2',
+    xiuB: '#f5ebd5',
+    sectorA: '#fffbf2',
+    sectorB: '#f9f1df',
+    palace: ['#b8513f', '#c67b3a', '#b6973c', '#6f9049', '#3f8a7d',
+      '#477aa5', '#5b66a4', '#7c5b98', '#9d517f', '#a95f49', '#7f7d46', '#4f8577'],
+    xiang: { east: '#3f8a80', north: '#3f5b93', west: '#b08a45', south: '#a84b40' },
     planet: {
-      sun: '#e7b15e', moon: '#eee6d4', venus: '#e2bd78', jupiter: '#8fbc8f',
-      mercury: '#7ea7d8', mars: '#e07565', saturn: '#c39a74',
-      ketu: '#5fb8ad', rahu: '#5fb8ad', ziqi: '#5fb8ad', yuebei: '#5fb8ad'
-    },
-    xiang: { east: '#3f9a90', north: '#465a94', west: '#c19a55', south: '#b8504a' }
+      sun: '#bf641b', moon: '#5668a6', venus: '#a27627', jupiter: '#3b784b',
+      mercury: '#2f629a', mars: '#ad3a2b', saturn: '#7a5938',
+      ketu: '#9c3628', rahu: '#853a72', ziqi: '#1d756f', yuebei: '#78468a'
+    }
   };
 
   var STEMS = '甲乙丙丁戊己庚辛壬癸';
@@ -79,13 +85,40 @@
     var idx = ((y - 4) % 60 + 60) % 60;
     return STEMS.charAt(idx % 10) + BRANCHES.charAt(idx % 12);
   }
-  function branchStd(y) { return ((y - 4) % 12 + 12) % 12; }
-  // 标准地支序（子=0..亥=11）→ 本盘地支环索引（戌=0..亥=11）
-  function lonIndexOfBranchStd(std) { return (((10 - std) % 12) + 12) % 12; }
+  function ymdNum(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || '');
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0;
+  }
+  function rotText(parent, x, y, s, bdeg, attrs) {
+    var rot = bdeg;
+    if (rot > 90 && rot < 270) rot += 180;
+    var g = mk('g', { transform: 'rotate(' + rot.toFixed(1) + ' ' + x.toFixed(2) + ' ' + y.toFixed(2) + ')' }, parent);
+    var t = txt(g, x, y, s, attrs);
+    return t;
+  }
+  function fmtDegShort(seg) {
+    if (!seg) return '';
+    var lon = typeof seg.lon === 'number' ? seg.lon : 0;
+    var d = ((lon % 30) + 30) % 30;
+    var a = Math.floor(d + 1e-9);
+    var m = Math.floor((d - a) * 60 + 1e-6);
+    var s = seg.branch ? (seg.branch + ' ') : '';
+    return s + a + '°' + (m < 10 ? '0' : '') + m + '\u2032';
+  }
+  function xiuShort(s) {
+    if (!s) return '';
+    return String(s).replace(/^\d+/, '');
+  }
+  function currentLimit(meta, nowY) {
+    var dx = meta.daXian || [];
+    for (var i = 0; i < dx.length; i++) {
+      if (nowY >= dx[i].startYear && nowY < dx[i].endYear) return dx[i];
+    }
+    return dx.length ? dx[dx.length - 1] : null;
+  }
 
   function render(svg, data, opts) {
     opts = opts || {};
-    var doc = svg.ownerDocument;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     svg.setAttribute('viewBox', '0 0 1000 1000');
     svg.setAttribute('role', 'img');
@@ -93,281 +126,324 @@
 
     var defs = mk('defs', null, svg);
     var uid = 'mc' + Math.floor(Math.random() * 1e9);
-    var grad = mk('radialGradient', { id: uid + 'bg', cx: '50%', cy: '46%', r: '58%' }, defs);
-    mk('stop', { offset: '0%', 'stop-color': C.innerA }, grad);
-    mk('stop', { offset: '62%', 'stop-color': C.bg }, grad);
-    mk('stop', { offset: '100%', 'stop-color': '#0b0f1a' }, grad);
+    var grad = mk('radialGradient', { id: uid + 'bg', cx: '50%', cy: '46%', r: '62%' }, defs);
+    mk('stop', { offset: '0%', 'stop-color': '#fffef8' }, grad);
+    mk('stop', { offset: '68%', 'stop-color': C.paper }, grad);
+    mk('stop', { offset: '100%', 'stop-color': C.bgOuter }, grad);
 
     var meta = (data && data.meta) || {};
     var planets = (data && data.planets) || [];
     var houses = (data && data.houses) || [];
-    var branches = (data && data.branches) || [];
     var xiu = (data && data.xiu) || [];
     var houseByBranch = {};
     houses.forEach(function (h) { houseByBranch[h.branchIndex] = h; });
 
-    // 背景圆盘
-    mk('circle', { cx: 500, cy: 500, r: 497, fill: 'url(#' + uid + 'bg)' }, svg);
-    ring(svg, 496, { stroke: C.ring, 'stroke-opacity': '.85', 'stroke-width': 2 });
-    ring(svg, 489, { stroke: C.ring, 'stroke-opacity': '.45', 'stroke-width': 1 });
-    ring(svg, 452, { stroke: C.ring, 'stroke-opacity': '.6', 'stroke-width': 1.2 });
-    ring(svg, 400, { stroke: C.ring, 'stroke-opacity': '.55', 'stroke-width': 1.1 });
-    ring(svg, 362, { stroke: C.ring, 'stroke-opacity': '.55', 'stroke-width': 1.1 });
-    ring(svg, 326, { stroke: C.gold, 'stroke-opacity': '.62', 'stroke-width': 1.3 });
-    ring(svg, 112, { stroke: C.gold, 'stroke-opacity': '.72', 'stroke-width': 1.4 });
-
-    // ===== 外圈刻度 & 流年环 =====
-    var gYear = mk('g', { 'class': 'mc-year' }, svg);
     var nowYear = (function () {
-      if (data.hasNow && meta.nowDate) return parseInt(meta.nowDate.slice(0, 4), 10) || new Date().getFullYear();
+      if (data && data.hasNow && meta.nowDate) return parseInt(meta.nowDate.slice(0, 4), 10) || new Date().getFullYear();
       return new Date().getFullYear();
     })();
-    // 外圈 60 年刻度（按流年起始的 60 年）
-    for (var yi = 0; yi < 60; yi++) {
-      var yAngle = yi * 6;
-      var q1 = polar(490, yAngle), q2 = polar(yi % 5 === 0 ? 481 : 485, yAngle);
-      mk('line', { x1: q1[0].toFixed(1), y1: q1[1].toFixed(1), x2: q2[0].toFixed(1), y2: q2[1].toFixed(1),
-        stroke: C.gold, 'stroke-opacity': yi % 5 === 0 ? '.5' : '.25', 'stroke-width': yi % 5 === 0 ? 1.1 : 0.7 }, gYear);
-    }
-    // 12 个地支宫位上的年份标注（每 5 年一个，共覆盖 60 年）
-    for (var k = 0; k < 12; k++) {
-      var yv = nowYear + k * 5;
-      var std = branchStd(yv);
-      var bi = lonIndexOfBranchStd(std);
-      var centerLon = bi * 30 + 15;
-      var bdeg = bearing(centerLon);
-      var yp = polar(468, bdeg);
-      var rot = bdeg;
-      var flip = (bdeg > 90 && bdeg < 270);
-      if (flip) rot += 180;
-      var gy = mk('g', { transform: 'rotate(' + rot.toFixed(1) + ' ' + yp[0].toFixed(1) + ' ' + yp[1].toFixed(1) + ')' }, gYear);
-      var isNow = yv === nowYear;
-      if (isNow) {
-        mk('path', { d: sectorPath(454, 486, bi * 30, bi * 30 + 30), fill: C.gold, 'fill-opacity': '.13' }, gYear);
-      }
-      txt(gy, yp[0], yp[1] - 5, String(yv), {
-        fill: isNow ? C.gold2 : C.text, 'font-size': isNow ? 14 : 12.5,
-        'font-weight': isNow ? '700' : '500',
-        'font-family': "'Noto Serif CJK SC','Songti SC',serif"
-      });
-      txt(gy, yp[0], yp[1] + 9, ganzhiOfYear(yv), {
-        fill: isNow ? C.gold : C.muted, 'font-size': 10.5,
-        'font-family': "'Noto Serif CJK SC','Songti SC',serif"
-      });
-    }
-    // 流年起点指针
-    (function () {
-      var yv = nowYear;
-      var std = branchStd(yv);
-      var bi = lonIndexOfBranchStd(std);
-      var ang = bearing(bi * 30 + 15);
-      var p1 = polar(486, ang), p2 = polar(497, ang);
-      mk('line', { x1: p1[0].toFixed(1), y1: p1[1].toFixed(1), x2: p2[0].toFixed(1), y2: p2[1].toFixed(1),
-        stroke: C.sel, 'stroke-width': 1.8 }, gYear);
-    })();
+    var curLimit = currentLimit(meta, nowYear);
 
-    // ===== 神煞环 =====
+    // ===== 盘底 =====
+    mk('circle', { cx: 500, cy: 500, r: 497, fill: 'url(#' + uid + 'bg)' }, svg);
+    ring(svg, 496, { stroke: C.line, 'stroke-width': 3 });
+    ring(svg, 492, { stroke: C.lineSoft, 'stroke-width': 1.2 });
+
+    // ===== 外圈：洞微大限圈（十二宫限段起始年 + 逐年刻度 + 流年限度条） =====
+    var gLimit = mk('g', { 'class': 'mc-limit' }, svg);
+    var dx = meta.daXian || [];
+    var dxByBranch = {};
+    dx.forEach(function (x) { if (x.branchIndex != null) dxByBranch[x.branchIndex] = x; });
+    mk('circle', { cx: 500, cy: 500, r: 492, fill: '#fdf8ec' }, gLimit);
+    for (var lb = 0; lb < 12; lb++) {
+      var lx = dxByBranch[lb];
+      var ll0 = lb * 30, ll1 = ll0 + 30, lmid = ll0 + 15;
+      var on = curLimit && lx && curLimit.index === lx.index;
+      mk('path', { d: sectorPath(446, 492, ll0, ll1),
+        fill: on ? 'rgba(174,55,41,.12)' : ((lx && lx.child) ? 'rgba(168,118,42,.09)' : 'none'),
+        stroke: on ? C.red : C.lineSoft, 'stroke-width': on ? 2.6 : 1.1 }, gLimit);
+      if (lx) {
+        var yp = polar(479, bearing(lmid));
+        rotText(gLimit, yp[0], yp[1], String(lx.startYear), bearing(lmid), {
+          fill: on ? C.red : C.ink,
+          'font-size': on ? 25 : 22.5,
+          'font-weight': '700',
+          'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif"
+        });
+        var np = polar(461, bearing(lmid));
+        rotText(gLimit, np[0], np[1], (lx.name || '') + (lx.child ? '·童限' : ''), bearing(lmid), {
+          fill: on ? C.red : C.ink2,
+          'font-size': 13.5, 'font-weight': '600',
+          'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif"
+        });
+        var sT = ymdNum(lx.startDate), eT = ymdNum(lx.endDate);
+        if (sT && eT && eT > sT) {
+          for (var yy = lx.startYear + 1; yy <= lx.endYear; yy++) {
+            var jan = Date.UTC(yy, 0, 1);
+            if (jan > sT && jan < eT) {
+              var fr = (jan - sT) / (eT - sT);
+              var tlon = ll0 + 30 * fr;
+              var tp0 = polar(492, bearing(tlon)), tp1 = polar(484, bearing(tlon));
+              mk('line', { x1: tp0[0].toFixed(1), y1: tp0[1].toFixed(1),
+                x2: tp1[0].toFixed(1), y2: tp1[1].toFixed(1),
+                stroke: on ? C.red : C.line, 'stroke-opacity': on ? '.6' : '.35',
+                'stroke-width': 1 }, gLimit);
+            }
+          }
+        }
+        title(gLimit, (lx.name || '') + '限 ' + lx.branch + ' · ' +
+          lx.startDate + ' → ' + lx.endDate + '（' + lx.years + '年）');
+      }
+    }
+    ring(gLimit, 492, { stroke: C.line, 'stroke-width': 1.6 });
+    ring(gLimit, 446, { stroke: C.line, 'stroke-width': 1.3 });
+    // 流年限度蓝条：岁首 → 次年岁首在限环上的区间
+    if (meta.limitStart && meta.limitEnd && typeof meta.limitStart.lon === 'number') {
+      var sLon = meta.limitStart.lon, eLon = meta.limitEnd.lon;
+      function drawLimitArc(a, b) {
+        if (b - a > 0.01)
+          mk('path', { d: sectorPath(447, 454, a, b), fill: 'rgba(53,101,155,.62)' }, gLimit);
+      }
+      if (sLon >= eLon) drawLimitArc(eLon, sLon);
+      else { drawLimitArc(eLon, 360); drawLimitArc(0, sLon); }
+      if (meta.limitNow && typeof meta.limitNow.lon === 'number') {
+        var bNow = bearing(meta.limitNow.lon);
+        var np0 = polar(446, bNow), np1 = polar(462, bNow);
+        mk('line', { x1: np0[0].toFixed(1), y1: np0[1].toFixed(1),
+          x2: np1[0].toFixed(1), y2: np1[1].toFixed(1),
+          stroke: C.red, 'stroke-width': 2.2 }, gLimit);
+      }
+    }
+
+    // ===== 神煞花瓣环 =====
     var gSha = mk('g', { 'class': 'mc-shensha' }, svg);
     for (var sb = 0; sb < 12; sb++) {
       var h = houseByBranch[sb];
-      if (!h) continue;
-      var l0 = sb * 30;
-      mk('path', { d: sectorPath(400, 452, l0, l0 + 30), fill: (sb % 2 === 0) ? 'rgba(255,255,255,.018)' : 'rgba(0,0,0,.08)' }, gSha);
-      var items = [];
-      (h.shensha || []).forEach(function (s) { if (s && s !== h.stage && items.indexOf(s) < 0) items.push(s); });
-      if (h.stage) items.unshift(h.stage);
-      items = items.slice(0, 8);
-      var half = Math.ceil(items.length / 2);
-      items.forEach(function (s, idx) {
-        var row = idx < half ? 0 : 1;
-        var rowIdx = row === 0 ? idx : idx - half;
-        var rowCount = row === 0 ? half : (items.length - half);
-        var frac = (rowIdx + 0.5) / Math.max(rowCount, 1);
-        var lx = l0 + 3 + frac * 24;
-        var rr = row === 0 ? 438 : 416;
-        var ang = bearing(lx);
-        var pp = polar(rr, ang);
-        var rt = ang;
-        if (ang > 90 && ang < 270) rt += 180;
-        var tg = mk('g', { transform: 'rotate(' + rt.toFixed(1) + ' ' + pp[0].toFixed(1) + ' ' + pp[1].toFixed(1) + ')' }, gSha);
-        var fs = s.length > 2 ? 8.4 : 9.6;
-        txt(tg, pp[0], pp[1], s, {
-          fill: idx === 0 ? C.gold : (idx % 3 === 0 ? '#8fb7b2' : C.muted),
-          'font-size': fs, 'font-family': "'Noto Serif CJK SC','Songti SC',serif"
-        });
-      });
-      var sp0 = polar(400, bearing(l0)), sp1 = polar(452, bearing(l0));
+      var l0 = sb * 30, l1 = l0 + 30, mid = l0 + 15;
+      // 花瓣形轮廓
+      var a0 = polar(397, bearing(l0 + 0.8));
+      var a1 = polar(440, bearing(l0 + 1.0));
+      var ctrl = polar(452, bearing(mid));
+      var a2 = polar(440, bearing(l1 - 1.0));
+      var a3 = polar(397, bearing(l1 - 0.8));
+      var petal = 'M' + pt(a0) + ' L' + pt(a1) + ' Q' + pt(ctrl) + ' ' + pt(a2) +
+        ' L' + pt(a3) + ' A397 397 0 0 1 ' + pt(a0) + ' Z';
+      mk('path', { d: petal, fill: sb % 2 === 0 ? C.petalA : C.petalB,
+        stroke: C.lineSoft, 'stroke-width': 1.4 }, gSha);
+      // 十二宫分界线
+      var sp0 = polar(396, bearing(l0)), sp1 = polar(446, bearing(l0));
       mk('line', { x1: sp0[0].toFixed(1), y1: sp0[1].toFixed(1), x2: sp1[0].toFixed(1), y2: sp1[1].toFixed(1),
-        stroke: C.ring, 'stroke-opacity': '.25', 'stroke-width': 0.8 }, gSha);
-    }
-
-    // ===== 二十八宿环 =====
-    var gXiu = mk('g', { 'class': 'mc-xiu' }, svg);
-    var xn = xiu.length;
-    for (var xi = 0; xi < xn; xi++) {
-      var x = xiu[xi];
-      var x2 = xiu[(xi + 1) % xn];
-      var xl1 = x.lon, xl2 = x2.lon;
-      if (xl2 <= xl1) xl2 += 360;
-      if (xl2 - xl1 > 180) xl2 = xl1 + 1;
-      var xg = mk('g', null, gXiu);
-      var xiang = XIANG[x.name] || 'east';
-      mk('path', { d: sectorPath(362, 400, xl1, xl2), fill: C.xiuBg, stroke: C.ringFaint, 'stroke-width': 0.7 }, xg);
-      mk('path', { d: sectorPath(390, 398, xl1 + 0.12, xl2 - 0.12), fill: C.xiang[xiang], 'fill-opacity': '.85' }, xg);
-      var mid = (xl1 + xl2) / 2;
-      var xp = polar(376, bearing(mid));
-      var span = xl2 - xl1;
-      var fs = span < 2 ? 10 : (span < 6 ? 11.5 : 13.5);
-      txt(xg, xp[0], xp[1], x.name, {
-        fill: C.text, 'font-size': fs, 'font-weight': span < 6 ? '500' : '600',
-        'font-family': "'Noto Serif CJK SC','Songti SC',serif"
-      });
-      title(xg, x.full + '宿 · 黄经 ' + x.lon.toFixed(2) + '°');
-    }
-
-    // ===== 彩色十二宫环 + 内盘十二宫 =====
-    var gHouse = mk('g', { 'class': 'mc-houses' }, svg);
-    for (var hi = 0; hi < 12; hi++) {
-      var hh = houseByBranch[hi];
-      var l0h = hi * 30, l1h = l0h + 30, midh = l0h + 15;
-      var elemCol = C.elem[hh ? hh.element : ''] || '#6c6f7c';
-      mk('path', {
-        d: sectorPath(326, 362, l0h, l1h),
-        fill: elemCol, 'fill-opacity': hh && hh.index === 0 ? '.95' : '.74',
-        stroke: hh && hh.index === 0 ? C.gold2 : 'rgba(10,12,20,.55)', 'stroke-width': hh && hh.index === 0 ? 1.6 : 0.8
-      }, gHouse);
-      // 内盘扇形底色
-      mk('path', {
-        d: sectorPath(112, 326, l0h, l1h),
-        fill: (hi % 2 === 0) ? 'rgba(255,255,255,.018)' : 'rgba(0,0,0,.05)'
-      }, gHouse);
-      // 宫名（彩色环上）
-      var np = polar(344, bearing(midh));
-      var nrot = bearing(midh);
-      if (nrot > 90 && nrot < 270) nrot += 180;
-      var ng = mk('g', { transform: 'rotate(' + nrot.toFixed(1) + ' ' + np[0].toFixed(1) + ' ' + np[1].toFixed(1) + ')' }, gHouse);
-      txt(ng, np[0], np[1], hh ? hh.name : '', {
-        fill: '#fff7e6', 'font-size': 14, 'font-weight': '700',
-        stroke: 'rgba(20,14,6,.62)', 'stroke-width': 2.2, 'paint-order': 'stroke',
-        'font-family': "'Noto Serif CJK SC','Songti SC',serif"
-      });
-      // 地支大字
-      var bp = polar(300, bearing(midh));
-      var brName = hh ? hh.branch : (branches[hi] ? branches[hi].name : '');
-      txt(gHouse, bp[0], bp[1], brName, {
-        fill: hh && hh.index === 0 ? C.gold2 : C.text,
-        'font-size': 25, 'font-weight': '600',
-        stroke: C.halo, 'stroke-width': 3, 'paint-order': 'stroke',
-        'font-family': "'Noto Serif CJK SC','Songti SC',serif"
-      });
-      // 宫主 + 长生
-      var rp = polar(274, bearing(midh));
-      var metaTxt = hh && hh.ruler ? ('宫主 ' + hh.ruler) : '';
-      if (hh && hh.stage) metaTxt += (metaTxt ? ' · ' : '') + hh.stage;
-      if (metaTxt) {
-        txt(gHouse, rp[0], rp[1], metaTxt, {
-          fill: C.muted, 'font-size': 9.5,
-          'font-family': "'Noto Sans CJK SC','PingFang SC',sans-serif"
+        stroke: C.line, 'stroke-opacity': '.45', 'stroke-width': 1.1 }, gSha);
+      // 两列神煞
+      var items = [];
+      if (h) {
+        if (h.stage) items.push(h.stage);
+        (h.shensha || []).forEach(function (s) {
+          if (s && items.indexOf(s) < 0) items.push(s);
         });
       }
-      // 分隔线
-      var d1 = polar(112, bearing(l0h)), d2 = polar(326, bearing(l0h));
-      mk('line', { x1: d1[0].toFixed(1), y1: d1[1].toFixed(1), x2: d2[0].toFixed(1), y2: d2[1].toFixed(1),
-        stroke: C.ring, 'stroke-opacity': '.32', 'stroke-width': 0.9 }, gHouse);
-      if (hh) title(gHouse, hh.name + ' · ' + hh.branch + hh.element + ' · 宫主 ' + (hh.ruler || '—'));
+      items = items.slice(0, 6);
+      var cols = [l0 + 8.8, l0 + 21.2];
+      items.forEach(function (s, idx) {
+        var col = idx % 2;
+        var row = Math.floor(idx / 2);
+        var rr = [438, 421, 404][row];
+        var lp = polar(rr, bearing(cols[col]));
+        var fs = s.length > 2 ? 14.5 : (s.length > 1 ? 17 : 18.5);
+        rotText(gSha, lp[0], lp[1], s, bearing(cols[col]), {
+          fill: idx === 0 ? C.red : (idx === 1 ? C.ink : C.ink2),
+          'font-size': fs, 'font-weight': idx === 0 ? '700' : '500',
+          'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif"
+        });
+      });
     }
+    ring(gSha, 397, { stroke: C.line, 'stroke-width': 1.4 });
+
+    // ===== 二十八宿环（等分 28 格，字大清晰） =====
+    var gXiu = mk('g', { 'class': 'mc-xiu' }, svg);
+    var xn = xiu.length || 28;
+    var xStep = 360 / xn;
+    var xStart = (xiu.length ? xiu[0].lon : 0);
+    for (var xi = 0; xi < xn; xi++) {
+      var x = xiu[xi] || { name: '', full: '', lon: 0 };
+      var xl1 = xStart + xi * xStep;
+      var xl2 = xl1 + xStep;
+      var xm = (xl1 + xl2) / 2;
+      var xiang = XIANG[x.name] || 'east';
+      mk('path', { d: sectorPath(357, 396, xl1, xl2),
+        fill: xi % 2 === 0 ? C.xiuA : C.xiuB, stroke: C.lineFaint, 'stroke-width': 1 }, gXiu);
+      mk('path', { d: sectorPath(391, 397, xl1 + 0.15, xl2 - 0.15), fill: C.xiang[xiang] }, gXiu);
+      var xp = polar(373, bearing(xm));
+      rotText(gXiu, xp[0], xp[1], x.name, bearing(xm), {
+        fill: C.ink, 'font-size': 22, 'font-weight': '600',
+        'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif"
+      });
+      title(gXiu, x.full + '宿 · 黄经 ' + Number(x.lon || 0).toFixed(2) + '°');
+    }
+    ring(gXiu, 357, { stroke: C.line, 'stroke-width': 1.6 });
+
+    // ===== 彩色十二宫环 =====
+    var gHouse = mk('g', { 'class': 'mc-houses' }, svg);
+    for (var hb = 0; hb < 12; hb++) {
+      var hh = houseByBranch[hb];
+      var hl0 = hb * 30, hl1 = hl0 + 30, hmid = hl0 + 15;
+      var col = C.palace[hb % C.palace.length];
+      var isLife = hh && hh.index === 0;
+      var isCur = curLimit && curLimit.branchIndex === hb;
+      mk('path', {
+        d: sectorPath(300, 357, hl0, hl1),
+        fill: col, stroke: C.line, 'stroke-width': isCur ? 3 : 1.2,
+        'stroke-opacity': isCur ? '1' : '.55'
+      }, gHouse);
+      if (isLife) {
+        mk('path', { d: sectorPath(355, 357, hl0 + 0.3, hl1 - 0.3), fill: '#ffe9a8' }, gHouse);
+      }
+      // 宫名
+      var np = polar(347, bearing(hmid));
+      rotText(gHouse, np[0], np[1], hh ? hh.name : '', bearing(hmid), {
+        fill: '#fff9ec', 'font-size': 18.5, 'font-weight': '700',
+        stroke: 'rgba(46,27,10,.72)', 'stroke-width': 2.6, 'paint-order': 'stroke',
+        'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif"
+      });
+      // 地支大字
+      var bgp = polar(326, bearing(hmid));
+      txt(gHouse, bgp[0], bgp[1], hh ? hh.branch : '', {
+        fill: '#fff9ec', 'font-size': 30, 'font-weight': '700',
+        stroke: 'rgba(46,27,10,.78)', 'stroke-width': 3.4, 'paint-order': 'stroke',
+        'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif"
+      });
+      if (hh) title(gHouse, hh.name + ' · ' + hh.branch + hh.element +
+        ' · 宫主 ' + (hh.ruler || '—') + (hh.stage ? ' · ' + hh.stage : '') +
+        (isCur ? ' · 当前大限' : ''));
+    }
+    ring(gHouse, 300, { stroke: C.line, 'stroke-width': 1.8 });
+
+    // ===== 内盘底 =====
+    var gi = mk('g', { 'class': 'mc-inner' }, svg);
+    ring(gi, 300, { fill: C.bgInner, stroke: 'none' });
+    for (var ib = 0; ib < 12; ib++) {
+      if (ib % 2 === 0) {
+        mk('path', { d: sectorPath(132, 300, ib * 30, ib * 30 + 30), fill: C.sectorB, 'fill-opacity': '.75' }, gi);
+      }
+      var dl0 = polar(132, bearing(ib * 30)), dl1 = polar(300, bearing(ib * 30));
+      mk('line', { x1: dl0[0].toFixed(1), y1: dl0[1].toFixed(1), x2: dl1[0].toFixed(1), y2: dl1[1].toFixed(1),
+        stroke: C.line, 'stroke-opacity': '.24', 'stroke-width': 1 }, gi);
+    }
+    ring(gi, 300, { stroke: C.line, 'stroke-width': 1.8 });
 
     // 命度 / 身度 指针
-    function lifePointer(seg, label, color) {
+    function lifePointer(seg, color) {
       if (!seg || typeof seg.lon !== 'number') return;
       var ang = bearing(seg.lon);
-      var p0 = polar(112, ang), p1 = polar(326, ang);
+      var p0 = polar(132, ang), p1 = polar(298, ang);
       mk('line', { x1: p0[0].toFixed(1), y1: p0[1].toFixed(1), x2: p1[0].toFixed(1), y2: p1[1].toFixed(1),
-        stroke: color, 'stroke-opacity': '.55', 'stroke-width': 1.2, 'stroke-dasharray': '3 3' }, svg);
-      var pm = polar(326, ang);
-      var diamond = 'M' + pm[0].toFixed(1) + ' ' + (pm[1] - 5).toFixed(1) +
-        ' L' + (pm[0] + 4).toFixed(1) + ' ' + pm[1].toFixed(1) +
-        ' L' + pm[0].toFixed(1) + ' ' + (pm[1] + 5).toFixed(1) +
-        ' L' + (pm[0] - 4).toFixed(1) + ' ' + pm[1].toFixed(1) + ' Z';
-      mk('path', { d: diamond, fill: color, stroke: C.halo, 'stroke-width': 1 }, svg);
+        stroke: color, 'stroke-width': 2.2, 'stroke-opacity': '.65', 'stroke-dasharray': '5 4' }, gi);
+      var pm = polar(293, ang);
+      var diamond = 'M' + pm[0].toFixed(1) + ' ' + (pm[1] - 9).toFixed(1) +
+        ' L' + (pm[0] + 7).toFixed(1) + ' ' + pm[1].toFixed(1) +
+        ' L' + pm[0].toFixed(1) + ' ' + (pm[1] + 9).toFixed(1) +
+        ' L' + (pm[0] - 7).toFixed(1) + ' ' + pm[1].toFixed(1) + ' Z';
+      mk('path', { d: diamond, fill: color, stroke: C.halo, 'stroke-width': 1.5 }, gi);
     }
-    lifePointer(meta.life, '命', C.gold2);
+    lifePointer(meta.life, C.gold);
     if (meta.self && (!meta.life || Math.abs(meta.self.lon - meta.life.lon) > 0.5))
-      lifePointer(meta.self, '身', '#7ea7d8');
+      lifePointer(meta.self, C.blue);
 
     // ===== 星曜 =====
     var gPlanets = mk('g', { 'class': 'mc-planets' }, svg);
     var placed = [];
     planets.forEach(function (p) {
-      var outer = p.index <= 6;
-      var baseR = outer ? 220 : 176;
+      var main = p.index <= 6;
       var ang = bearing(p.lon);
-      var dot = polar(baseR, ang);
-      var col = p.index <= 6 ? (C.planet[p.key] || C.gold) : '#5fb8ad';
-      placed.push({ p: p, ang: ang, baseR: baseR, dot: dot, outer: outer, col: col });
+      placed.push({ p: p, ang: ang, lon: p.lon, main: main,
+        col: main ? (C.planet[p.key] || C.ink) : (C.planet[p.key] || C.teal) });
     });
+    // 按角度排序，同角度范围分圈层避让
     placed.sort(function (a, b) { return a.ang - b.ang; });
-    var lastAng = { '1': -999, '0': -999 }, tier = { '1': 0, '0': 0 };
+    function pickTier(item, tiers, minGap) {
+      for (var t = 0; t < tiers.length; t++) {
+        var ok = true;
+        for (var j = 0; j < placed.length; j++) {
+          var o = placed[j];
+          if (!o.r) continue;
+          if (Math.abs(o.r - tiers[t]) > 1) continue;
+          var d = Math.abs(o.ang - item.ang);
+          if (d > 180) d = 360 - d;
+          if (d < minGap) { ok = false; break; }
+        }
+        if (ok) return tiers[t];
+      }
+      return tiers[tiers.length - 1];
+    }
     placed.forEach(function (it) {
-      var oi = it.outer ? '1' : '0';
-      var gap = it.ang - lastAng[oi];
-      if (gap < 13) tier[oi] = (tier[oi] + 1) % 3; else tier[oi] = 0;
-      lastAng[oi] = it.ang;
-      var lr = Math.max(128, it.baseR - tier[oi] * 34);
-      var lp = polar(lr, it.ang);
-      var sel = opts.highlight === it.p.key;
-      var g = mk('g', { 'class': 'mc-planet', 'data-key': it.p.key, style: opts.onPlanetClick ? 'cursor:pointer' : '' }, gPlanets);
+      var tiers = it.main ? [276, 240, 204, 170] : [236, 198, 160];
+      it.r = pickTier(it, tiers, it.main ? 16 : 15);
+    });
+    placed.forEach(function (it) {
+      var p = it.p;
+      var ang = it.ang;
+      var dotP = polar(296, ang);
+      var lp = polar(it.r, ang);
+      var sel = opts.highlight === p.key;
+      var g = mk('g', { 'class': 'mc-planet', 'data-key': p.key,
+        style: opts.onPlanetClick ? 'cursor:pointer' : '' }, gPlanets);
+      // 引线
+      mk('line', { x1: dotP[0].toFixed(1), y1: dotP[1].toFixed(1), x2: lp[0].toFixed(1), y2: lp[1].toFixed(1),
+        stroke: it.col, 'stroke-opacity': '.45', 'stroke-width': 1.4 }, g);
+      // 黄经点
+      mk('circle', { cx: dotP[0].toFixed(1), cy: dotP[1].toFixed(1), r: 4.4,
+        fill: it.main ? it.col : C.halo, stroke: it.col, 'stroke-width': 2 }, g);
       if (sel) {
-        mk('circle', { cx: lp[0], cy: lp[1], r: 17, fill: 'none', stroke: C.sel, 'stroke-width': 1.8 }, g);
-        mk('circle', { cx: lp[0], cy: lp[1], r: 24, fill: C.sel, 'fill-opacity': '.12' }, g);
+        mk('circle', { cx: lp[0].toFixed(1), cy: lp[1].toFixed(1), r: it.main ? 27 : 23,
+          fill: 'rgba(174,55,41,.10)', stroke: C.red, 'stroke-width': 2.2 }, g);
       }
-      if (tier[oi] > 0) {
-        mk('line', { x1: it.dot[0].toFixed(1), y1: it.dot[1].toFixed(1), x2: lp[0].toFixed(1), y2: lp[1].toFixed(1),
-          stroke: it.col, 'stroke-opacity': '.45', 'stroke-width': 0.9 }, g);
-      }
-      if (it.outer) {
-        mk('circle', { cx: it.dot[0].toFixed(1), cy: it.dot[1].toFixed(1), r: 4.2, fill: it.col, stroke: C.halo, 'stroke-width': 1 }, g);
-      } else {
-        mk('circle', { cx: it.dot[0].toFixed(1), cy: it.dot[1].toFixed(1), r: 4, fill: 'none', stroke: it.col, 'stroke-width': 1.6 }, g);
-        mk('circle', { cx: it.dot[0].toFixed(1), cy: it.dot[1].toFixed(1), r: 1.3, fill: it.col }, g);
-      }
-      txt(g, lp[0], lp[1], it.p.name, {
-        fill: sel ? C.sel : it.col,
-        'font-size': sel ? 31 : (it.outer ? 27 : 23),
-        'font-weight': sel ? '700' : '600',
-        stroke: C.halo, 'stroke-width': 4, 'stroke-linejoin': 'round', 'paint-order': 'stroke',
+      txt(g, lp[0], lp[1], p.name, {
+        fill: sel ? C.red : it.col,
+        'font-size': sel ? (it.main ? 44 : 38) : (it.main ? 40 : 34),
+        'font-weight': '700',
+        stroke: C.halo, 'stroke-width': 6, 'stroke-linejoin': 'round', 'paint-order': 'stroke',
         'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif",
         'class': 'mw-plabel'
       });
       if (opts.onPlanetClick) {
-        g.addEventListener('click', function () { opts.onPlanetClick(it.p.key); });
+        g.addEventListener('click', function () { opts.onPlanetClick(p.key); });
       }
-      title(g, it.p.name + ' · ' + it.p.palace + ' · ' + it.p.xiu +
-        (it.p.house ? ' · ' + it.p.house + '宫' : '') +
-        ' · 黄经 ' + it.p.lon.toFixed(2) + '°');
+      title(g, p.name + ' · ' + p.palace + ' · ' + p.xiu +
+        (p.house ? ' · ' + p.house + '宫' : '') +
+        ' · 黄经 ' + p.lon.toFixed(2) + '°');
     });
 
-    // ===== 中心 =====
+    // ===== 中心信息格 =====
     var gc = mk('g', { 'class': 'mc-center' }, svg);
-    mk('circle', { cx: 500, cy: 500, r: 111, fill: C.bg, stroke: 'none' }, gc);
-    ring(gc, 112, { stroke: C.gold, 'stroke-opacity': '.8', 'stroke-width': 1.5 });
-    ring(gc, 104, { stroke: C.gold, 'stroke-opacity': '.22', 'stroke-width': 1 });
-    txt(gc, 500, 462, '命度', { fill: C.gold, 'font-size': 11, 'letter-spacing': '3', 'font-family': "'Noto Serif CJK SC','Songti SC',serif" });
-    txt(gc, 500, 484, meta.life ? meta.life.palace : '', {
-      fill: C.gold2, 'font-size': 18, 'font-weight': '700',
-      'font-family': "'Noto Serif CJK SC','Songti SC',serif"
-    });
-    mk('line', { x1: 448, y1: 502, x2: 552, y2: 502, stroke: C.ring, 'stroke-opacity': '.35', 'stroke-width': 0.8 }, gc);
-    txt(gc, 500, 516, '身度', { fill: C.muted, 'font-size': 10, 'letter-spacing': '2', 'font-family': "'Noto Serif CJK SC','Songti SC',serif" });
-    txt(gc, 500, 534, meta.self ? meta.self.palace : '', {
-      fill: C.text, 'font-size': 13.5,
-      'font-family': "'Noto Serif CJK SC','Songti SC',serif"
-    });
-    if (meta.life) {
-      txt(gc, 500, 556, meta.life.house + ' · ' + meta.life.branch + '宫', {
-        fill: C.faint, 'font-size': 9.5, 'font-family': "'Noto Serif CJK SC','Songti SC',serif"
-      });
+    mk('circle', { cx: 500, cy: 500, r: 132, fill: C.halo, stroke: C.line, 'stroke-width': 2.4 }, gc);
+    ring(gc, 124, { stroke: C.lineSoft, 'stroke-width': 1 });
+    var bx = 413, by = 414, bw = 174, bh = 176, rh = bh / 4;
+    mk('rect', { x: bx, y: by, width: bw, height: bh, rx: 5, fill: '#fffcf3',
+      stroke: C.line, 'stroke-width': 1.4 }, gc);
+    for (var li = 1; li < 4; li++) {
+      mk('line', { x1: bx, y1: (by + li * rh).toFixed(1), x2: bx + bw, y2: (by + li * rh).toFixed(1),
+        stroke: C.lineSoft, 'stroke-width': 0.9 }, gc);
     }
+    var rows = [
+      ['命宫', fmtDegShort(meta.life)],
+      ['身宫', fmtDegShort(meta.self)],
+      ['命度', xiuShort(meta.life && meta.life.xiu)],
+      ['大限', curLimit ? ((curLimit.name || '') + (curLimit.branch ? ' ' + curLimit.branch : '')) : '—']
+    ];
+    rows.forEach(function (r, idx) {
+      var cy = by + idx * rh + rh / 2;
+      txt(gc, bx + 8, cy, r[0], {
+        'text-anchor': 'start', fill: C.ink3, 'font-size': 15.5,
+        'font-family': "'Noto Serif CJK SC','Songti SC',serif"
+      });
+      var val = r[1] || '';
+      var fs = val.length >= 8 ? 16 : (val.length >= 6 ? 18 : 20.5);
+      txt(gc, bx + bw - 7, cy, val, {
+        'text-anchor': 'end', fill: C.ink, 'font-size': fs, 'font-weight': '700',
+        'font-family': "'Noto Serif CJK SC','Songti SC',serif"
+      });
+    });
+
     return svg;
   }
 

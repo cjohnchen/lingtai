@@ -398,10 +398,45 @@
     if (!card) return;
     var show = state.wheelMode === 'classic' && !!state.data;
     card.hidden = !show;
+    var topEl = $('classicTop');
+    if (topEl) topEl.hidden = !show;
     if (!show) return;
     var d = state.data, m = d.meta, inp = d.input || {};
     $('classicModeLabel').textContent = (m.zodiac || '黄道今宿制') +
       (d.hasNow ? ' · 流年 ' + m.nowDate : '');
+    // 顶部深色条信息
+    var top = $('classicTop');
+    if (top) {
+      top.hidden = false;
+      var birthYear = parseInt((inp.date || '').slice(0, 4), 10) ||
+        parseInt((m.childLimit && m.childLimit.endDate || '').slice(0, 4), 10) || 0;
+      var nowY = d.hasNow && m.nowDate ? parseInt(m.nowDate.slice(0, 4), 10) : new Date().getFullYear();
+      var nowGZ = (d.hasNow && m.nowPillars && m.nowPillars[0]) || '';
+      var sexLabel0 = inp.sex === 'female' ? '坤造' : '乾造';
+      var cter = $('ctLeft'); if (cter) cter.textContent = m.zodiac || '黄道今宿制';
+      var ctr = $('ctRight'); if (ctr) ctr.textContent = d.hasNow && m.nowDate ? ('流年 ' + m.nowDate.slice(0, 10)) : (m.dayNight || '');
+      function shortDeg(seg) {
+        if (!seg) return '';
+        var lon = Number(seg.lon) || 0;
+        var dd = ((lon % 30) + 30) % 30;
+        var a = Math.floor(dd + 1e-9);
+        var mi = Math.floor((dd - a) * 60 + 1e-6);
+        return (seg.branch || '') + ' ' + a + '\u00b0' + (mi < 10 ? '0' : '') + mi + '\u2032';
+      }
+      var pls = m.pillars || [];
+      var stems = pls.map(function (p) { return (p.ganzhi || '').slice(0, 1); }).join('');
+      var brs = pls.map(function (p) { return (p.ganzhi || '').slice(1, 2); }).join('');
+      var ctb = $('ctBirth');
+      if (ctb) ctb.innerHTML = '<div><b>四柱</b> ' + esc(stems) + '</div>' +
+        '<div class="ct-sub">' + esc(brs) + ' · ' + sexLabel0 + '</div>';
+      var ctm = $('ctMid');
+      if (ctm) ctm.innerHTML = (m.childLimit ? '<div><b>童限</b> ' + esc(m.childLimit.text) + '</div>' : '') +
+        '<div class="ct-sub">' + esc(String(nowY)) + (nowGZ ? esc(nowGZ) : '') +
+        (m.nowAge ? ' · ' + esc(m.nowAge) + '岁' : (birthYear ? ' · ' + (nowY - birthYear + 1) + '岁' : '')) + '</div>';
+      var ctl = $('ctLife');
+      if (ctl) ctl.innerHTML = '<div><b>命宫</b> ' + esc(shortDeg(m.life)) + '</div>' +
+        '<div class="ct-sub">身宫 ' + esc(shortDeg(m.self)) + '</div>';
+    }
     var rows = [];
     var pillars = (m.pillars || []).map(function (p) { return p.ganzhi; }).join(' ');
     var dayNy = (m.pillars && m.pillars[2] && m.pillars[2].nayin) || '';
@@ -419,16 +454,53 @@
       return '<div class="c-row"><span class="c-k">' + r[0] + '</span><span class="c-v">' + r[1] + '</span></div>';
     }).join('');
 
-    // 大限
+    // 大限 · 流年限度与太岁/小限/月限/躔月
+    var limitEl = $('classicLimit');
+    if (limitEl) {
+      var limBits = [];
+      if (m.limitStart && m.limitStart.text) limBits.push(['大限', m.limitStart.text]);
+      if (m.taiSui) limBits.push(['太岁', m.taiSui]);
+      if (m.xiaoXian && m.xiaoXian.branch) limBits.push(['小限', m.xiaoXian.branch]);
+      if (m.yueXian && m.yueXian.branch) limBits.push(['月限', m.yueXian.branch]);
+      if (m.chanYue && m.chanYue.element) limBits.push(['躔月', m.chanYue.element]);
+      limitEl.innerHTML = limBits.length ? limBits.map(function (b) {
+        return '<span class="cl-item"><i>' + esc(b[0]) + '</i><b>' + esc(b[1]) + '</b></span>';
+      }).join('') : '';
+      limitEl.hidden = !limBits.length;
+    }
     var dx = m.daXian || [];
     var nowY = d.hasNow && m.nowDate ? parseInt(m.nowDate.slice(0, 4), 10) : new Date().getFullYear();
     $('classicDaXian').innerHTML = dx.length ? dx.map(function (x) {
-      var on = nowY >= x.startYear && nowY < x.endYear;
+      var on = (m.nowDate && x.startDate && x.endDate)
+        ? (m.nowDate >= x.startDate && m.nowDate < x.endDate)
+        : (nowY >= x.startYear && nowY < x.endYear);
+      var palace = x.child ? '命宫·童限' : ((x.name || '') + ' ' + (x.branch || ''));
       return '<div class="dx-cell' + (on ? ' on' : '') + '">' +
         '<div class="dx-y">' + esc(x.startYear) + '</div>' +
         '<div class="dx-a">' + esc(x.startAge) + '–' + esc(x.endAge) + '岁</div>' +
-        '<div class="dx-h">' + esc(x.name || '') + ' ' + esc(x.branch || '') + '</div></div>';
+        '<div class="dx-h">' + esc(palace) + '</div></div>';
     }).join('') : '<div class="empty-note">暂无大限数据</div>';
+
+    // 大限年份行：生年逢十年龄刻度（10岁 1981 … 90岁 2061）
+    var decEl = $('classicDecade');
+    if (decEl) {
+      var bYear = parseInt(((d.input || {}).date || '').slice(0, 4), 10) ||
+        parseInt(((m.childLimit && m.childLimit.endDate) || '').slice(0, 4), 10) || 0;
+      if (bYear) {
+        var curAge = m.nowAge || (nowY - bYear + 1);
+        var cells = '';
+        for (var a = 10; a <= 90; a += 10) {
+          var cellOn = curAge >= a && curAge < a + 10;
+          cells += '<div class="dec-cell' + (cellOn ? ' on' : '') + '">' +
+            '<b>' + (bYear + a) + '</b><span>' + a + '岁</span></div>';
+        }
+        decEl.innerHTML = cells;
+        decEl.hidden = false;
+      } else {
+        decEl.innerHTML = '';
+        decEl.hidden = true;
+      }
+    }
 
     // 附加信息（昼夜、日出日没、经纬度）
     var rs = m.riseSet || {};
@@ -767,13 +839,14 @@
 
   // ---------- 事件绑定 ----------
   function activateTab(tab) {
-    if (['chart', 'life', 'settings', 'about'].indexOf(tab) < 0) tab = 'chart';
+    if (['chart', 'life', 'db', 'settings', 'about'].indexOf(tab) < 0) tab = 'chart';
     Array.prototype.forEach.call(document.querySelectorAll('#mainTabs .tab'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-tab') === tab);
     });
-    ['chart', 'life', 'settings', 'about'].forEach(function (t) {
+    ['chart', 'life', 'db', 'settings', 'about'].forEach(function (t) {
       $('tab-' + t).hidden = (t !== tab);
     });
+    if (tab === 'db' && window.MoiraDB) window.MoiraDB.onOpen();
   }
   function bind() {
     $('mainTabs').addEventListener('click', function (e) {
