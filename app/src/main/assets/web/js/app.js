@@ -10,7 +10,7 @@
   var DEFAULTS = {
     date: '1990-06-15', time: '12:00', name: '', sex: 'male',
     place: DEFAULT_PLACE, custom: false, lon: 121.47, lat: 31.23, zone: 'Asia/Shanghai',
-    useNow: false, now: ''
+    useNow: false, now: '', zodiac: 'tropical'
   };
 
   var ELEM_COLOR = {
@@ -39,6 +39,63 @@
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
       'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   }
+  var MIN_YEAR = 1700, MAX_YEAR = 2300;
+  function splitDateTime(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(s || '');
+    if (!m) return null;
+    return { y: +m[1], mo: +m[2], d: +m[3], h: m[4] ? +m[4] : 0, mi: m[5] ? +m[5] : 0 };
+  }
+  function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
+  function buildDateSelects(prefix) {
+    var ySel = $(prefix + 'Year');
+    if (!ySel || ySel.options.length) return;
+    var html = '';
+    for (var y = MIN_YEAR; y <= MAX_YEAR; y++) html += '<option value="' + y + '">' + y + '年</option>';
+    ySel.innerHTML = html;
+    html = '';
+    for (var mo = 1; mo <= 12; mo++) html += '<option value="' + pad2(mo) + '">' + mo + '月</option>';
+    $(prefix + 'Month').innerHTML = html;
+    html = '';
+    for (var h = 0; h < 24; h++) html += '<option value="' + pad2(h) + '">' + h + '时</option>';
+    $(prefix + 'Hour').innerHTML = html;
+    html = '';
+    for (var mi = 0; mi < 60; mi++) html += '<option value="' + pad2(mi) + '">' + pad2(mi) + '分</option>';
+    $(prefix + 'Minute').innerHTML = html;
+  }
+  function fillDayOptions(prefix, keep) {
+    var y = parseInt($(prefix + 'Year').value, 10) || 2000;
+    var mo = parseInt($(prefix + 'Month').value, 10) || 1;
+    var n = daysInMonth(y, mo);
+    var daySel = $(prefix + 'Day');
+    var cur = keep || parseInt(daySel.value, 10) || 1;
+    if (cur > n) cur = n;
+    var html = '';
+    for (var i = 1; i <= n; i++) html += '<option value="' + pad2(i) + '">' + i + '日</option>';
+    daySel.innerHTML = html;
+    daySel.value = pad2(cur);
+  }
+  function setDateParts(prefix, dateStr, timeStr) {
+    buildDateSelects(prefix);
+    var dt = splitDateTime(timeStr ? dateStr + 'T' + timeStr : dateStr) || splitDateTime(nowLocalInput());
+    if (!dt) return;
+    var ySel = $(prefix + 'Year');
+    if (dt.y < MIN_YEAR || dt.y > MAX_YEAR) {
+      var o = document.createElement('option');
+      o.value = String(dt.y); o.textContent = dt.y + '年';
+      ySel.insertBefore(o, ySel.firstChild);
+    }
+    ySel.value = String(dt.y);
+    $(prefix + 'Month').value = pad2(dt.mo);
+    $(prefix + 'Hour').value = pad2(dt.h);
+    $(prefix + 'Minute').value = pad2(dt.mi);
+    fillDayOptions(prefix, dt.d);
+  }
+  function readDateParts(prefix) {
+    return {
+      date: $(prefix + 'Year').value + '-' + $(prefix + 'Month').value + '-' + $(prefix + 'Day').value,
+      time: $(prefix + 'Hour').value + ':' + $(prefix + 'Minute').value
+    };
+  }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   function loadParams() {
@@ -49,6 +106,7 @@
     for (var k in d) if (p[k] !== undefined) d[k] = p[k];
     if (!d.place || !d.place.city) d.place = clone(DEFAULT_PLACE);
     if (!d.zone) d.zone = 'Asia/Shanghai';
+    d.zodiac = p.zodiac === 'sidereal' ? 'sidereal' : 'tropical';
     return d;
   }
   function saveParams(p) {
@@ -105,12 +163,12 @@
   // ---------- 表单 ----------
   function fillInputs() {
     var p = state.params;
-    $('inDate').value = p.date || '';
-    $('inTime').value = p.time || '';
+    setDateParts('in', p.date, p.time);
+    setDateParts('inNow', p.now || nowLocalInput());
     $('inName').value = p.name || '';
     $('inSex').value = p.sex || 'male';
     $('inUseNow').checked = !!p.useNow;
-    $('inNowTime').value = p.now || nowLocalInput();
+    $('inZodiac').value = p.zodiac === 'sidereal' ? 'sidereal' : 'tropical';
     $('inCity').value = (p.place && p.place.city) || '';
     $('inCustom').checked = !!p.custom;
     $('inLon').value = p.lon != null ? p.lon : (p.place ? p.place.lon : 121.47);
@@ -153,13 +211,15 @@
   }
   function syncParamsFromForm() {
     var p = state.params;
-    p.date = $('inDate').value || p.date;
-    p.time = $('inTime').value || '00:00';
+    var bd = readDateParts('in');
+    p.date = bd.date;
+    p.time = bd.time;
     p.name = $('inName').value.trim();
     p.sex = $('inSex').value;
     p.useNow = $('inUseNow').checked;
-    if (!p.now) p.now = $('inNowTime').value || nowLocalInput();
-    p.now = $('inNowTime').value || p.now;
+    var nd = readDateParts('inNow');
+    p.now = nd.date + 'T' + nd.time;
+    p.zodiac = $('inZodiac').value === 'sidereal' ? 'sidereal' : 'tropical';
     p.custom = $('inCustom').checked;
     if (p.custom) {
       var lon = parseFloat($('inLon').value), lat = parseFloat($('inLat').value);
@@ -177,6 +237,7 @@
     fd.set('time', p.time);
     fd.set('name', p.name || '');
     fd.set('sex', p.sex || 'male');
+    fd.set('zodiac', p.zodiac || 'tropical');
     if (p.custom) {
       fd.set('lon', p.lon); fd.set('lat', p.lat); fd.set('zone', p.zone);
     } else {
@@ -293,6 +354,7 @@
     chips.push('<span class="chip-info"><b>命度</b>' + esc(m.life.palace) + ' · ' + esc(m.life.xiu) + '</span>');
     chips.push('<span class="chip-info"><b>身度</b>' + esc(m.self.palace) + ' · ' + esc(m.self.xiu) + '</span>');
     chips.push('<span class="chip-info"><b>' + esc(m.dayNight) + '</b>' + esc(m.moonPhase.name) + ' · ' + esc(m.method) + '</span>');
+    chips.push('<span class="chip-info"><b>星制</b>' + esc(m.zodiac || '黄道今宿制') + '</span>');
     if (d.hasNow) chips.push('<span class="chip-info"><b>流年</b>' + esc(m.nowDate) + '</span>');
     $('stageInfo').innerHTML = chips.join('');
   }
@@ -436,6 +498,7 @@
     kvs.push(['昼夜', m.dayNight + (m.day ? '（太阳在地平上）' : '（太阳在地平下）')]);
     kvs.push(['月相', m.moonPhase.name + ' · ' + Number(m.moonPhase.angle).toFixed(1) + '°']);
     kvs.push(['分宫制', m.method || '—']);
+    kvs.push(['星制', m.zodiac || '黄道今宿制']);
     kvs.push(['计算法', m.mode || '—']);
     if (d.hasNow) kvs.push(['流年日期', m.nowDate]);
     kvs.push(['命宫', m.life.branch + '宫']);
@@ -625,16 +688,22 @@
     $('btnCast').addEventListener('click', function () { compute(); });
 
     $('btnBirthNow').addEventListener('click', function () {
-      var n = nowLocalInput(); // YYYY-MM-DDTHH:mm
-      $('inDate').value = n.slice(0, 10);
-      $('inTime').value = n.slice(11, 16);
+      setDateParts('in', nowLocalInput());
     });
     $('btnNowFill').addEventListener('click', function () {
-      $('inNowTime').value = nowLocalInput();
+      setDateParts('inNow', nowLocalInput());
       $('inUseNow').checked = true;
+      if (state.data) compute();
     });
     $('inUseNow').addEventListener('change', function () {
-      if (this.checked && !$('inNowTime').value) $('inNowTime').value = nowLocalInput();
+      if (state.data) compute();
+    });
+    ['in', 'inNow'].forEach(function (prefix) {
+      $(prefix + 'Year').addEventListener('change', function () { fillDayOptions(prefix); });
+      $(prefix + 'Month').addEventListener('change', function () { fillDayOptions(prefix); });
+    });
+    $('inZodiac').addEventListener('change', function () {
+      state.params.zodiac = this.value === 'sidereal' ? 'sidereal' : 'tropical';
       if (state.data) compute();
     });
 
@@ -661,7 +730,7 @@
       $(id).addEventListener('change', updateLocSummary);
     });
 
-    ['inDate', 'inTime', 'inName', 'inNowTime'].forEach(function (id) {
+    ['inName'].forEach(function (id) {
       $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') compute(); });
     });
     $('inSex').addEventListener('change', function () { if (state.data) compute(); });
@@ -727,8 +796,6 @@
     fillInputs();
     bind();
     loadZones();
-    // 若保存了尚未填入的 now 值，用当前时间补齐
-    if (!$('inNowTime').value) $('inNowTime').value = nowLocalInput();
     if (location.hash) activateTab(location.hash.replace('#', ''));
     compute();
   }

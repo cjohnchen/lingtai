@@ -273,6 +273,10 @@ public class ChartEngine {
         now.setCity(city);
         now.setZone(zone);
 
+        boolean sidereal = "sidereal".equalsIgnoreCase(p.getOrDefault("zodiac", ""));
+        ChartMode.setChartMode(sidereal ? ChartMode.SIDEREAL_MODE
+                : ChartMode.TRADITIONAL_MODE);
+
         data.setOverrideString(null);
         data.compute(birth, now, birth, new DiagramTip());
 
@@ -307,6 +311,8 @@ public class ChartEngine {
         meta.put("day", "昼".equals(dayNight));
         meta.put("mode", ChartMode.getComputationMethod());
         meta.put("method", ChartMode.getSystemName(""));
+        meta.put("zodiac", sidereal ? "赤道恒星制" : "黄道今宿制");
+        meta.put("zodiacMode", sidereal ? "sidereal" : "tropical");
         Map<String, Object> lifeMap = degreeMap(cal, life, stellarPos, fullStellar,
                 zodiac, fullZodiac);
         lifeMap.put("house", cuspsName[0]);
@@ -528,6 +534,8 @@ public class ChartEngine {
         }
         m.put("name", name);
         m.put("sex", male ? "male" : "female");
+        m.put("zodiac", "sidereal".equalsIgnoreCase(p.getOrDefault("zodiac", ""))
+                ? "sidereal" : "tropical");
         m.put("hasNow", hasNow);
         if (hasNow)
             m.put("now", formatDateTimeArr(nowDay));

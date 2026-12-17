@@ -24,6 +24,7 @@
       four: '#3f938a',
       planets: { sun: '#d98f3c', moon: '#465068', venus: '#c9a24a', jupiter: '#6f9a70', mercury: '#4f7ba3', mars: '#c25b4b', saturn: '#a67c52' },
       branch: { '火': '#b8483c', '金': '#ab8238', '水': '#3f6b98', '木': '#3f7d5d', '土': '#8a6a4a', '日': '#c0643a', '月': '#5f7391' },
+      halo: '#fbf7ec',
       xiang: { east: '#4b9a91', north: '#4c5b8c', west: '#c09a54', south: '#b24e45' },
       xiuBandOp: '.9', houseHi: 'rgba(196,157,88,.10)'
     },
@@ -39,6 +40,7 @@
       four: '#5fb8ad',
       planets: { sun: '#e7b15e', moon: '#e8e2d4', venus: '#e2bd78', jupiter: '#8fbc8f', mercury: '#7ea7d8', mars: '#e07565', saturn: '#c39a74' },
       branch: { '火': '#e07565', '金': '#e2bd78', '水': '#7ea7d8', '木': '#7fbe9b', '土': '#c39a74', '日': '#e0905f', '月': '#a7b9d2' },
+      halo: '#121622',
       xiang: { east: '#3f9a90', north: '#465a94', west: '#c19a55', south: '#b8504a' },
       xiuBandOp: '.85', houseHi: 'rgba(217,179,106,.08)'
     }
@@ -334,26 +336,35 @@
     placed.forEach(function (it) {
       var oi = it.outer ? 0 : 1;
       var gap = it.deg - lastDeg[oi];
-      if (gap < 10) tier[oi] = (tier[oi] + 1) % 3; else tier[oi] = 0;
+      if (gap < 14) tier[oi] = (tier[oi] + 1) % 3; else tier[oi] = 0;
       lastDeg[oi] = it.deg;
       var dx = 500 - it.pt[0], dy = 500 - it.pt[1];
       var len = Math.sqrt(dx * dx + dy * dy) || 1;
-      var off = (it.outer ? 17 : 15) + tier[oi] * 13;
+      var off = (it.outer ? 24 : 22) + tier[oi] * 22;
       var lx = it.pt[0] + dx / len * off;
       var ly = it.pt[1] + dy / len * off;
+      if (it.outer) {
+        var rdx = lx - 500, rdy = ly - 500, rr = Math.sqrt(rdx * rdx + rdy * rdy);
+        if (rr > 304) { lx = 500 + rdx / rr * 304; ly = 500 + rdy / rr * 304; }
+      }
       var sel = opts.highlight === it.p.key;
       if (tier[oi] > 0) {
         mk('line', {
-          x1: it.pt[0], y1: it.pt[1], x2: (it.pt[0] + dx / len * (off - 7)).toFixed(1),
-          y2: (it.pt[1] + dy / len * (off - 7)).toFixed(1),
+          x1: it.pt[0], y1: it.pt[1], x2: (it.pt[0] + dx / len * (off - 10)).toFixed(1),
+          y2: (it.pt[1] + dy / len * (off - 10)).toFixed(1),
           stroke: sel ? C.sel : (it.outer ? C.orbit : C.dash),
           'stroke-opacity': '.5', 'stroke-width': 0.8
         }, gPlanets);
       }
       var lab = txt(gPlanets, lx, ly, it.p.name, {
-        fill: sel ? C.sel : C.muted,
-        'font-size': sel ? 14 : 12.5,
-        'font-weight': sel ? '700' : '500',
+        fill: sel ? C.sel : planetColor(it.p),
+        'font-size': sel ? 31 : 27,
+        'font-weight': sel ? '700' : '600',
+        stroke: C.halo,
+        'stroke-width': 4,
+        'stroke-linejoin': 'round',
+        'paint-order': 'stroke',
+        'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif",
         'class': 'mw-plabel',
         'data-key': it.p.key,
         style: opts.onPlanetClick ? 'cursor:pointer' : ''

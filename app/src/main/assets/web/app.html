@@ -65,15 +65,33 @@
       <div class="tab-body" id="tab-chart">
         <section class="control-card">
           <div class="ctrl-row">
-            <span class="ctrl-label">生年</span>
-            <input type="date" id="inDate" class="in">
-            <input type="time" id="inTime" class="in in-time" step="60">
+            <span class="ctrl-label">生日</span>
+            <div class="date-parts" id="birthParts">
+              <select class="in dp-y" id="inYear" aria-label="出生年" title="年"></select>
+              <select class="in" id="inMonth" aria-label="出生月" title="月"></select>
+              <select class="in" id="inDay" aria-label="出生日" title="日"></select>
+              <select class="in" id="inHour" aria-label="出生时" title="时"></select>
+              <select class="in" id="inMinute" aria-label="出生分" title="分"></select>
+            </div>
             <button class="mini" id="btnBirthNow" title="填入当前日期时间">现在</button>
           </div>
           <div class="ctrl-row">
             <label class="chk"><input type="checkbox" id="inUseNow"> 流年</label>
-            <input type="datetime-local" id="inNowTime" class="in in-grow">
+            <div class="date-parts" id="nowParts">
+              <select class="in dp-y" id="inNowYear" aria-label="流年年" title="年"></select>
+              <select class="in" id="inNowMonth" aria-label="流年月" title="月"></select>
+              <select class="in" id="inNowDay" aria-label="流年日" title="日"></select>
+              <select class="in" id="inNowHour" aria-label="流年时" title="时"></select>
+              <select class="in" id="inNowMinute" aria-label="流年分" title="分"></select>
+            </div>
             <button class="mini" id="btnNowFill" title="填入当前日期时间">现在</button>
+          </div>
+          <div class="ctrl-row">
+            <span class="ctrl-label">星制</span>
+            <select id="inZodiac" class="in in-grow" title="选择排盘星制">
+              <option value="tropical">黄道今宿制</option>
+              <option value="sidereal">赤道恒星制</option>
+            </select>
           </div>
           <div class="ctrl-row">
             <span class="ctrl-label">地点</span>
@@ -220,6 +238,7 @@
             <li>外环二十八宿按四象分色：东（角亢氐房心尾箕）青、北（斗牛女虚危室壁）蓝、西（奎娄胃昴毕觜参）金、南（井鬼柳星张翼轸）赤。</li>
             <li>十二地支自午居上，顺时针为午未申酉戌亥子丑寅卯辰巳；每一地支为一宫，命宫所在以金色标出。</li>
             <li>内圈椭圆轨道为七政，小虚线轨道为四余（计、罗、炁、孛），白圈金环为命度与身度。</li>
+            <li>「星制」可选黄道今宿制（回归黄道 + 今宿，默认）或赤道恒星制（郑氏星案恒星制）；切换后自动重算。</li>
             <li>星曜表与圆盘联动：点击表中一行或盘上星曜可高亮对照。</li>
           </ul>
         </section>

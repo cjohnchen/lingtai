@@ -3,7 +3,7 @@
 全离线、独立运行的七政四余排盘 Android 应用：把 Moira 的排盘引擎去掉桌面 AWT/SWT/Swing 依赖后移植到 Android，内嵌前端、城市库、规则库与 Swiss Ephemeris 星历，无需电脑或网络即可排盘。
 
 - 包名：`org.athomeprojects.moira`
-- 版本：1.0.0 (versionCode 1)
+- 版本：1.1.0 (versionCode 2)
 - 支持：Android 8.0+（minSdk 26），targetSdk 34
 - 架构：纯 Java，无原生库，无第三方依赖；未申请 INTERNET 权限
 - 界面：「灵台星海」深色排盘台（WebView 加载内置 `assets/web/app.html`）
@@ -12,12 +12,15 @@
 ## 安装与使用
 
 ```bash
-adb install moira-offline-1.0.0.apk
+adb install moira-offline-1.1.0.apk
 ```
 
 或把 APK 传到手机后允许「安装未知来源应用」直接安装。首次启动会把 APK 内的引擎数据（约 37 MB）解包到应用私有目录，约需数秒；之后直接离线排盘。
 
 - 输入出生日期/时间、地点（城市搜索或自定义经纬度），可选流年，点「排盘」。
+- 出生与流年的日期时间使用「年 / 月 / 日 / 时 / 分」下拉选择（1700–2300 年，自动按月份与闰年调整天数）。
+- 「星制」可选「黄道今宿制」（回归黄道 + 今宿，默认）或「赤道恒星制」（Moira 郑氏星案恒星制，恒星制/Ayanamsha）；切换后自动重排。
+- 盘面星曜名称（金木水火等）放大显示并加描边，移动端清晰可读。
 - 「盘面 SVG」「JSON」导出会保存到 `下载/LingtaiXinghai/`（Android 10+）。
 - Android 8/9 上导出文件保存在应用专属外部目录 `Android/data/org.athomeprojects.moira/files/Download/`。
 - 说明：APK 版**不包含** Moira 传统星盘 SVG 导出。该功能依赖 jFreeSVG/AWT；按钮已隐藏，原「盘面 SVG」「JSON」可正常导出。
@@ -46,9 +49,9 @@ keystore/    发布签名（演示用，见下）
 - `DiagramTip`：SWT `Point` 换成 `compat.Point`。
 - `City.loadCities`：硬编码的 `new FileInputStream("cities.prop")` 改为经 `FileIO.getFileName()` 解析到应用数据目录。
 - `AppIO`：用 `MoiraIO` 替代（`getURL` 指向应用私有目录，不再依赖 SWT 文件对话框与 `Moira` 主类）。
-- `ChartEngine`：来自 Web 版的同一封装，去掉 `ImageControl` / `moiraSvg` 分支，路径根指向 `files/moira-data`。
-- 前端：所有绝对路径改为相对路径；`fetch()` 改为 `window.AndroidMoira` 同步 JSON 桥（`compute` / `cities` / `zones` / `exportFile`）；首页示例盘改为 `assets/sample.js` 内嵌；移动端排版修正（轮盘与信息条不再重叠）。
-- 未改动占星算法与规则文件；引擎结果与桌面 Web 版逐字节一致（见验证）。
+- `ChartEngine`：来自 Web 版的同一封装，去掉 `ImageControl` / `moiraSvg` 分支，路径根指向 `files/moira-data`；新增 `zodiac` 参数（`tropical` 黄道今宿制 / `sidereal` 赤道恒星制），每次排盘前切换 `ChartMode.TRADITIONAL_MODE` / `SIDEREAL_MODE`，输出 `meta.zodiac` 与 `meta.zodiacMode`。
+- 前端：所有绝对路径改为相对路径；`fetch()` 改为 `window.AndroidMoira` 同步 JSON 桥（`compute` / `cities` / `zones` / `exportFile`）；首页示例盘改为 `assets/sample.js` 内嵌；移动端排版修正（轮盘与信息条不再重叠）；出生/流年日期时间改为年月日时分下拉（含闰年联动）；新增星制选择；圆盘星曜标签 27px（选中 31px）+ 深色描边并加亮色。
+- 未改动占星算法与规则文件；默认黄道今宿制的排盘数值与桌面 Web 版一致（见验证）；赤道恒星制使用 Moira 原生 `ChartMode.SIDEREAL_MODE`。
 
 ## 构建
 
@@ -74,11 +77,13 @@ gradle assembleRelease
 
 ## 验证记录
 
-1. **引擎 JVM 对照测试**：将移植后的 `base` + `swisseph` + `compat` + `ChartEngine` 用 javac 编译，与桌面 Web 版 `org.athomeprojects.web.ChartEngine` 对同一批参数输出 JSON 做 `cmp`。7 组比较（默认盘、女命北京、自定义纽约+流年、自定义坐标+流年、伦敦+流年、非法日期错误、默认盘+流年）**全部逐字节相同**（如默认盘 11,408 字节完全一致）。
-2. **前端桥接测试**：Chrome 以 `file://` 加载 APK 内的 `assets/web/app.html` 并注入 `window.AndroidMoira` mock。结果：状态「本地引擎就绪」、星曜 11 行、十二宫 12、神煞/宫位/化曜 11 行、节气 26、盘面星曜 11；城市搜索下拉与选中；流年开关后 `nowCircles=11`；盘面 SVG（70,892 字符）与 JSON（17,155 字符）经 `exportFile` 导出；「传统盘」按钮已隐藏且点击给出版本提示；`localStorage` 可用；352/412px 移动视口无横向溢出、无 JS 异常。首页示例盘正常渲染。
-3. **APK 静态检查**：`aapt dump badging` 显示包名、标签「灵台星海」、launchable-activity `org.athomeprojects.android.MainActivity`、minSdk 26 / targetSdk 34；`apksigner verify` 通过（APK Signature Scheme v2）；`dexdump` 确认 `MainActivity`、`MoiraBridge`、引擎全部类与 `@JavascriptInterface` 注解在包内；dex 字符串中 `java/awt`、`javax/swing`、`org/eclipse`、`java/util/prefs` 引用数为 0。
-4. **Android 模拟器实测**：无 KVM 环境下用 TCG 软件模拟启动 Android 11（API 30，x86_64）模拟器。`adb install -r` 成功；启动 `MainActivity` 后 `MoiraAssetCopier` 解包数据（TCG 下约 60 秒），`MoiraBridge: Moira engine ready`；WebView 经 JS 桥真实排盘并渲染出默认盘（四柱「庚午 壬午 辛亥 甲午」、命度「23辰金46'17」、状态「本地引擎就绪 · 结果出于本机计算」）。点击「JSON」后 `/sdcard/Download/LingtaiXinghai/moira-chart.json`（16,168 字节）落盘且界面提示导出路径；点击「盘面 SVG」后 `moira-wheel.svg`（72,092 字节）落盘；勾选「流年」后重新排盘，界面出现「流年 2026-12-17」信息条并绘制流年星曜；无崩溃日志。系统语言 zh_CN 下日期/时间控件本地化正常。
-5. **说明**：模拟器采用纯软件 TCG，运行很慢（不反映真机性能）。真机性能会明显更好；若遇到问题可抓取 `adb logcat -s MoiraApp MoiraBridge MoiraAssetCopier` 定位。
+1. **引擎 JVM 对照测试**：将移植后的 `base` + `swisseph` + `compat` + `ChartEngine` 用 javac 编译，与桌面 Web 版 `org.athomeprojects.web.ChartEngine` 对同一批参数输出 JSON 做 `cmp`。7 组比较（默认盘、女命北京、自定义纽约+流年、自定义坐标+流年、伦敦+流年、非法日期错误、默认盘+流年）核心结果一致（1.0.0 时逐字节相同；1.1.0 仅新增 `zodiac` 元数据字段）。
+2. **星制切换测试（1.1.0）**：同一 `ChartEngine` 实例依次排「黄道今宿制 → 赤道恒星制 → 黄道今宿制」，首尾输出逐字节一致；恒星制与今宿制结果不同，太阳黄经差 13.632855°（相当于 Moira 恒星制 Ayanamsha 1300-01-01 起算 4°），`meta.zodiac` 分别为「赤道恒星制」「黄道今宿制」；`now` 流年同时生效。1700-01-01 / 1800 / 2200 / 2300 边界年份均可正常排盘。
+3. **前端桥接测试（1.1.0）**：Chrome 以 `file://` 加载 APK 内的 `assets/web/app.html` 并注入基于真实引擎结果（今宿制/恒星制 × 本命/流年 4 组）的 `window.AndroidMoira` mock。结果：年月日时分 5 个下拉正确回填（1990-06-15 12:00）、年份 601 项；修改为 2000-02 时日期 29 天、2023-02 时 28 天；修改日期后提交参数为 `date=1985-11-03&time=07%3A45`；切换星制后请求带 `zodiac=sidereal` 且自动重排，信息条显示「星制 赤道恒星制」、禄命页显示星制；流年开关与「现在」按钮正常；本命/流年 11 星、12 宫、26 节气；盘面 SVG（72,456 字符）与 JSON（17,072 字符）导出正常；圆盘 11 个星曜标签 `font-size=27`、带描边、11 个名称齐全；412px 与 360px 视口无横向溢出（360px 下五列为 58/40/40/40/40px 同行），无 JS 异常；首页示例盘正常。
+4. **APK 静态检查**：`aapt dump badging` 显示包名 `org.athomeprojects.moira`、versionCode 2 / versionName 1.1.0、标签「灵台星海」、launchable-activity `org.athomeprojects.android.MainActivity`、minSdk 26 / targetSdk 34；`apksigner verify` 通过（APK Signature Scheme v2，证书 SHA-256 `9b931775…e16d7ce`）；APK 内 `assets/web/app.html`、`js/app.js`、`js/wheel.js` 均为 1.1.0 新版。
+5. **Android 模拟器实测（1.0.0）**：无 KVM 环境下用 TCG 软件模拟启动 Android 11（API 30，x86_64）模拟器。`adb install -r` 成功；启动 `MainActivity` 后 `MoiraAssetCopier` 解包数据（TCG 下约 60 秒），`MoiraBridge: Moira engine ready`；WebView 经 JS 桥真实排盘并渲染出默认盘（四柱「庚午 壬午 辛亥 甲午」、命度「23辰金46'17」、状态「本地引擎就绪 · 结果出于本机计算」）。点击「JSON」后 `/sdcard/Download/LingtaiXinghai/moira-chart.json`（16,168 字节）落盘且界面提示导出路径；点击「盘面 SVG」后 `moira-wheel.svg`（72,092 字节）落盘；勾选「流年」后重新排盘，界面出现「流年 2026-12-17」信息条并绘制流年星曜；无崩溃日志。系统语言 zh_CN 下日期/时间控件本地化正常。
+6. **Android 模拟器实测（1.1.0）**：Android 11（API 30，x86_64，1GB RAM）TCG 模拟器上安装 `app-release.apk`（versionCode 2 / versionName 1.1.0）成功；启动 `MainActivity` 后 `MoiraBridge: Moira engine ready`，WebView 渲染默认盘（四柱「庚午 壬午 辛亥 甲午」、命度「23辰金46'17」、信息条「星制 黄道今宿制」、流年「2026-12-17」）；生日/流年下拉显示 1990/6/15/12时/00分、2026/12/17/10时/34分，点开年份下拉可选 1990–1998 等年份；点「星制」下拉切换为「赤道恒星制」后自动重排，命度变为「10辰金08'19」、身度「26子土44'21」，信息条与禄命页显示「星制 赤道恒星制」；改生日年份为 1991 后按「排盘」，四柱变为「辛未 甲午 丙辰 甲午」、命度「09辰金53'43」；「盘面 SVG」「JSON」导出落盘新文件 `moira-wheel (1).svg`（74,112 字节）、`moira-chart (1).json`（19,235 字节）；无崩溃日志。
+7. **说明**：模拟器采用纯软件 TCG，运行很慢（不反映真机性能）。真机性能会明显更好；若遇到问题可抓取 `adb logcat -s MoiraApp MoiraBridge MoiraAssetCopier` 定位。
 
 ## 许可与致谢
 

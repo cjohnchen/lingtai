@@ -143,7 +143,7 @@ public class MoiraBridge {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("ok", true);
         res.put("app", "灵台星海 离线版");
-        res.put("version", "1.0.0");
+        res.put("version", "1.1.0");
         res.put("offline", true);
         return Json.stringify(res);
     }
