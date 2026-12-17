@@ -55,8 +55,12 @@
 
       <div class="toolbar">
         <button id="btnSvg" class="tool" title="导出当前盘面 SVG">盘面 SVG</button>
-        <button id="btnMoiraSvg" class="tool" title="导出 Moira 传统星盘 SVG">传统盘</button>
+        <button id="btnMoiraSvg" class="tool" title="导出 Moira 原始星盘 SVG">Moira SVG</button>
         <button id="btnJson" class="tool" title="导出排盘数据 JSON">JSON</button>
+        <div class="seg seg-sm" id="wheelMode" title="切换盘面样式">
+          <button class="on" data-m="modern">现代</button>
+          <button data-m="classic">传统</button>
+        </div>
         <span class="toolbar-spacer"></span>
         <button id="btnCast" class="tool tool-accent" title="重新排盘">排盘</button>
       </div>
@@ -102,6 +106,16 @@
           </div>
           <div class="loc-summary" id="locSummary">—</div>
           <div class="ctrl-msg" id="castHint"></div>
+        </section>
+
+        <section class="card classic-info" id="classicInfo" hidden>
+          <header class="card-head">
+            <h3>传统盘摘要</h3>
+            <span class="classic-mode-label" id="classicModeLabel">—</span>
+          </header>
+          <div id="classicRows" class="classic-rows"></div>
+          <div class="classic-subhead">大限</div>
+          <div id="classicDaXian" class="daxian-track"></div>
         </section>
 
         <div class="subtabs" id="subtabs">
@@ -239,6 +253,7 @@
             <li>十二地支自午居上，顺时针为午未申酉戌亥子丑寅卯辰巳；每一地支为一宫，命宫所在以金色标出。</li>
             <li>内圈椭圆轨道为七政，小虚线轨道为四余（计、罗、炁、孛），白圈金环为命度与身度。</li>
             <li>「星制」可选黄道今宿制（回归黄道 + 今宿，默认）或赤道恒星制（郑氏星案恒星制）；切换后自动重算。</li>
+            <li>工具栏的「现代 / 传统」可切换盘面样式：现代盘为椭圆轨道七政四余盘；传统盘为密排圆盘（流年、神煞、二十八宿、彩色十二宫、星曜、命度）并显示传统盘摘要与大限。</li>
             <li>星曜表与圆盘联动：点击表中一行或盘上星曜可高亮对照。</li>
           </ul>
         </section>
@@ -251,6 +266,7 @@
   </div>
 
   <script src="js/wheel.js"></script>
+  <script src="js/classic.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

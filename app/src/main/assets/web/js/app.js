@@ -4,6 +4,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var STORE_KEY = 'moira-web-params-v1';
+  var WHEEL_STORE_KEY = 'moira-wheel-mode-v1';
   var BRIDGE = (typeof window.AndroidMoira !== 'undefined') ? window.AndroidMoira : null;
 
   var DEFAULT_PLACE = { country: '中国', city: '上海', zone: 'Asia/Shanghai', lon: 121.47, lat: 31.23 };
@@ -24,6 +25,7 @@
     highlight: null,
     tableMode: 'natal',
     huayaoMode: 'star',
+    wheelMode: 'modern',
     busy: false
   };
 
@@ -320,13 +322,30 @@
   // ---------- 渲染 ----------
   function renderWheel() {
     if (!state.data) return;
-    window.MoiraWheel.render($('chart'), state.data, {
+    var opts = {
       theme: 'dark',
       highlight: state.highlight,
       showNow: !!(state.params.useNow && state.data.hasNow),
       showHouses: true,
       onPlanetClick: function (key) { toggleHighlight(key); }
-    });
+    };
+    if (state.wheelMode === 'classic' && window.MoiraClassicWheel) {
+      window.MoiraClassicWheel.render($('chart'), state.data, opts);
+    } else {
+      window.MoiraWheel.render($('chart'), state.data, opts);
+    }
+  }
+  function applyWheelMode(mode, silent) {
+    state.wheelMode = mode === 'classic' ? 'classic' : 'modern';
+    try { localStorage.setItem(WHEEL_STORE_KEY, state.wheelMode); } catch (e) { }
+    document.body.classList.toggle('classic-mode', state.wheelMode === 'classic');
+    var seg = $('wheelMode');
+    if (seg) {
+      Array.prototype.forEach.call(seg.querySelectorAll('button[data-m]'), function (b) {
+        b.classList.toggle('on', b.getAttribute('data-m') === state.wheelMode);
+      });
+    }
+    if (!silent) { renderWheel(); renderClassicInfo(); }
   }
   function toggleHighlight(key) {
     state.highlight = state.highlight === key ? null : key;
@@ -337,12 +356,101 @@
   function renderAll() {
     renderWheel();
     renderStageInfo();
+    renderClassicInfo();
     renderPlanetTable();
     renderHuayao();
     renderHouses();
     renderPatterns();
     renderTerms();
     renderLifeTab();
+  }
+
+  function termWindow(dateStr, terms) {
+    if (!terms || !terms.length) return null;
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr || '');
+    if (!m) return null;
+    var key = (+m[2]) * 100 + (+m[3]);
+    var list = [];
+    terms.forEach(function (t) {
+      var mm = /^(\d{2})-(\d{2})/.exec(t.time || '');
+      if (!mm) return;
+      list.push({ name: t.name, time: t.time, key: (+mm[1]) * 100 + (+mm[2]) });
+    });
+    if (list.length < 2) return null;
+    var pair = null;
+    for (var i = 1; i < list.length - 1; i++) {
+      if (list[i].key <= key && list[i + 1].key > key) { pair = [list[i], list[i + 1]]; break; }
+    }
+    if (!pair) {
+      if (key >= list[list.length - 2].key) pair = [list[list.length - 2], list[list.length - 1]];
+      else pair = [list[0], list[1]];
+    }
+    return pair;
+  }
+  function fmtLonLat(lon, lat) {
+    if (lon == null || lat == null) return '';
+    var lonS = Math.abs(lon).toFixed(2) + '°' + (lon >= 0 ? 'E' : 'W');
+    var latS = Math.abs(lat).toFixed(2) + '°' + (lat >= 0 ? 'N' : 'S');
+    return '经度 ' + lonS + ' · 纬度 ' + latS;
+  }
+  function renderClassicInfo() {
+    var card = $('classicInfo');
+    if (!card) return;
+    var show = state.wheelMode === 'classic' && !!state.data;
+    card.hidden = !show;
+    if (!show) return;
+    var d = state.data, m = d.meta, inp = d.input || {};
+    $('classicModeLabel').textContent = (m.zodiac || '黄道今宿制') +
+      (d.hasNow ? ' · 流年 ' + m.nowDate : '');
+    var rows = [];
+    var pillars = (m.pillars || []).map(function (p) { return p.ganzhi; }).join(' ');
+    var dayNy = (m.pillars && m.pillars[2] && m.pillars[2].nayin) || '';
+    var sexLabel = inp.sex === 'female' ? '坤造' : '乾造';
+    rows.push(['四柱', '<span class="c-dim">' + sexLabel + '</span> <b>' + esc(pillars) + '</b>' + (dayNy ? ' <span class="c-dim">' + esc(dayNy) + '命</span>' : '')]);
+    var tw = termWindow(inp.date, m.solarTerms);
+    if (tw) rows.push(['节气', esc(tw[0].name + ' ' + tw[0].time) + ' · ' + esc(tw[1].name + ' ' + tw[1].time)]);
+    var dateCN = (inp.date || '').replace(/^(\d+)-(\d+)-(\d+)$/, '$1年$2月$3日');
+    rows.push(['阳历', dateCN + ' ' + (inp.time || '')]);
+    if (m.lunar) rows.push(['农历', esc(m.lunar.full || m.lunar.text || '')]);
+    if (m.solidHouses && m.solidHouses.length) rows.push(['实宫', '<b>' + esc(m.solidHouses.join(' ')) + '</b>']);
+    if (m.weakHouses && m.weakHouses.length) rows.push(['虚宫', '<b>' + esc(m.weakHouses.join(' ')) + '</b>']);
+    if (m.childLimit) rows.push(['童限', esc(m.childLimit.text) + ' · 出限 ' + esc(m.childLimit.endDate)]);
+    $('classicRows').innerHTML = rows.map(function (r) {
+      return '<div class="c-row"><span class="c-k">' + r[0] + '</span><span class="c-v">' + r[1] + '</span></div>';
+    }).join('');
+
+    // 大限
+    var dx = m.daXian || [];
+    var nowY = d.hasNow && m.nowDate ? parseInt(m.nowDate.slice(0, 4), 10) : new Date().getFullYear();
+    $('classicDaXian').innerHTML = dx.length ? dx.map(function (x) {
+      var on = nowY >= x.startYear && nowY < x.endYear;
+      return '<div class="dx-cell' + (on ? ' on' : '') + '">' +
+        '<div class="dx-y">' + esc(x.startYear) + '</div>' +
+        '<div class="dx-a">' + esc(x.startAge) + '–' + esc(x.endAge) + '岁</div>' +
+        '<div class="dx-h">' + esc(x.name || '') + ' ' + esc(x.branch || '') + '</div></div>';
+    }).join('') : '<div class="empty-note">暂无大限数据</div>';
+
+    // 附加信息（昼夜、日出日没、经纬度）
+    var rs = m.riseSet || {};
+    var loc = m.location || {};
+    var bits = [];
+    bits.push(['昼夜', m.dayNight || '—']);
+    if (m.trueSolar) bits.push(['真太阳时', m.trueSolar.slice(11)]);
+    if (rs.sunRise || rs.sunSet) bits.push(['日出 / 日落', (rs.sunRise || '—') + ' / ' + (rs.sunSet || '—')]);
+    if (rs.moonRise || rs.moonSet) bits.push(['月出 / 月落', (rs.moonRise || '—') + ' / ' + (rs.moonSet || '—')]);
+    if (loc.lon != null) bits.push(['经纬度', Math.abs(loc.lon).toFixed(2) + '°' + (loc.lon >= 0 ? 'E' : 'W') + ' ' + Math.abs(loc.lat).toFixed(2) + '°' + (loc.lat >= 0 ? 'N' : 'S')]);
+    bits.push(['星制', m.zodiac || '黄道今宿制']);
+    var rowsEl = $('classicRows');
+    if (rowsEl && rowsEl.parentNode) {
+      var oldGrid = rowsEl.parentNode.querySelector('.c-meta-grid');
+      if (oldGrid) oldGrid.parentNode.removeChild(oldGrid);
+      var grid = document.createElement('div');
+      grid.className = 'c-meta-grid';
+      grid.innerHTML = bits.map(function (b) {
+        return '<div class="m-item"><span>' + esc(b[0]) + '</span><b>' + esc(b[1]) + '</b></div>';
+      }).join('');
+      rowsEl.parentNode.insertBefore(grid, rowsEl.nextSibling);
+    }
   }
 
   function renderStageInfo() {
@@ -750,6 +858,12 @@
       renderHuayao();
     });
 
+    $('wheelMode').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-m]');
+      if (!b) return;
+      applyWheelMode(b.getAttribute('data-m'));
+    });
+
     $('btnSvg').addEventListener('click', exportWheelSvg);
     $('btnMoiraSvg').addEventListener('click', exportMoiraSvg);
     $('btnJson').addEventListener('click', exportJson);
@@ -792,6 +906,9 @@
       if (mb) mb.style.display = 'none';
     }
     state.params = loadParams();
+    var wm = 'modern';
+    try { wm = localStorage.getItem(WHEEL_STORE_KEY) || 'modern'; } catch (e) { wm = 'modern'; }
+    applyWheelMode(wm === 'classic' ? 'classic' : 'modern', true);
     drawStars();
     fillInputs();
     bind();

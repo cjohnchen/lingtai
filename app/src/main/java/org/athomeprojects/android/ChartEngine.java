@@ -10,6 +10,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 
+import org.athomeprojects.base.BaseCalendar;
 import org.athomeprojects.base.BaseTab;
 import org.athomeprojects.base.Calculate;
 import org.athomeprojects.base.ChartData;
@@ -353,6 +354,163 @@ public class ChartEngine {
 
         meta.put("nowDate", formatDateArr(nowDay));
 
+        // ---- classic chart extras: lunar / true solar / rise-set / limits ----
+        try {
+            int[] lunarDate = (int[]) cf("lunar_date");
+            boolean lunarLeap = Boolean.TRUE.equals(cf("lunar_leap_month"));
+            if (lunarDate != null && lunarDate.length >= 3) {
+                String yearGZ = poles[ChartData.YEAR_POLE];
+                String hourBranch = poles[ChartData.HOUR_POLE] != null
+                        && poles[ChartData.HOUR_POLE].length() > 1
+                                ? poles[ChartData.HOUR_POLE].substring(1)
+                                : "";
+                String monthText = (lunarLeap ? "闰" : "")
+                        + BaseCalendar.chineseNumber(lunarDate[1], !lunarLeap, false)
+                        + "月";
+                String dayText = BaseCalendar.chineseNumber(lunarDate[2], false, true)
+                        + "日";
+                int lunarYear = birthDay[0];
+                if (birthDay[1] <= 2 && lunarDate[1] >= 11)
+                    lunarYear--;
+                Map<String, Object> lm = new LinkedHashMap<>();
+                lm.put("year", lunarYear);
+                lm.put("month", lunarDate[1]);
+                lm.put("day", lunarDate[2]);
+                lm.put("leap", lunarLeap);
+                lm.put("monthText", monthText);
+                lm.put("dayText", dayText);
+                lm.put("hourBranch", hourBranch);
+                lm.put("yearGanzhi", yearGZ == null ? "" : yearGZ);
+                lm.put("text", lunarYear + "年" + monthText + dayText
+                        + hourBranch + "时");
+                lm.put("full", (yearGZ == null ? "" : yearGZ + "年") + monthText
+                        + dayText + hourBranch + "时");
+                meta.put("lunar", lm);
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            double[] birthLoc = (double[]) cf("birth_loc");
+            if (birthLoc != null && birthLoc.length >= 2) {
+                Map<String, Object> loc = new LinkedHashMap<>();
+                loc.put("lon", birthLoc[0]);
+                loc.put("lat", birthLoc[1]);
+                loc.put("city", city);
+                loc.put("country", country);
+                loc.put("zone", zone);
+                meta.put("location", loc);
+
+                int[] ut = birthDay.clone();
+                BaseCalendar.addZoneOffset(zone, ut, 0, false);
+                int[] latDate = new int[5];
+                double eot = cal.getLATDateFromDate(ut);
+                BaseCalendar.formatDate(birthLoc[0], ut, latDate, eot, false,
+                        false);
+                meta.put("trueSolar", String.format(java.util.Locale.ROOT,
+                        "%04d-%02d-%02d %02d:%02d", latDate[0], latDate[1],
+                        latDate[2], latDate[3], latDate[4]));
+            }
+        } catch (Exception ignored) {
+        }
+
+        try {
+            String[] rise = (String[]) cf("birth_rise_time");
+            String[] set = (String[]) cf("birth_set_time");
+            Map<String, Object> rs = new LinkedHashMap<>();
+            rs.put("sunRise", to24h(rise != null && rise.length > 0 ? rise[0] : ""));
+            rs.put("sunSet", to24h(set != null && set.length > 0 ? set[0] : ""));
+            rs.put("moonRise",
+                    to24h(rise != null && rise.length > 1 ? rise[1] : ""));
+            rs.put("moonSet", to24h(set != null && set.length > 1 ? set[1] : ""));
+            meta.put("riseSet", rs);
+        } catch (Exception ignored) {
+        }
+
+        try {
+            String[] solid = (String[]) cf("solid_house");
+            String[] weak = (String[]) cf("weak_house");
+            List<String> sh = new ArrayList<>(), wh = new ArrayList<>();
+            int[] pidx = { ChartData.YEAR_POLE, ChartData.MONTH_POLE,
+                    ChartData.DAY_POLE, ChartData.HOUR_POLE };
+            for (int idx : pidx) {
+                if (solid != null && idx < solid.length && solid[idx] != null)
+                    sh.add(solid[idx]);
+                if (weak != null && idx < weak.length && weak[idx] != null)
+                    wh.add(weak[idx]);
+            }
+            meta.put("solidHouses", sh);
+            meta.put("weakHouses", wh);
+        } catch (Exception ignored) {
+        }
+
+        try {
+            int childDays = data.getChildLimit(false);
+            int childYears = data.getChildLimit(true);
+            int cy = childDays / 365;
+            int crem = childDays % 365;
+            int cm = crem / 30;
+            int cd = crem % 30;
+            java.util.Calendar cc = java.util.Calendar
+                    .getInstance(java.util.TimeZone.getTimeZone("GMT"));
+            cc.clear();
+            cc.set(birthDay[0], birthDay[1] - 1, birthDay[2], 0, 0, 0);
+            cc.add(java.util.Calendar.DAY_OF_YEAR, childDays);
+            Map<String, Object> cl = new LinkedHashMap<>();
+            cl.put("days", childDays);
+            cl.put("years", childYears);
+            cl.put("text", cy + "年" + cm + "个月" + cd + "天");
+            cl.put("endDate", String.format(java.util.Locale.ROOT, "%04d-%02d-%02d",
+                    cc.get(java.util.Calendar.YEAR), cc.get(java.util.Calendar.MONTH) + 1,
+                    cc.get(java.util.Calendar.DAY_OF_MONTH)));
+            meta.put("childLimit", cl);
+
+            double[] limitSeq = (double[]) cf("limit_seq");
+            String[] yearSigns = Resource.getStringArray("birth_year_signs");
+            List<Object> dx = new ArrayList<>();
+            double elapsedDays = 0;
+            for (int i = 0; i < 12; i++) {
+                double durDays = (i == 0) ? childDays
+                        : ((limitSeq != null && i < limitSeq.length ? limitSeq[i]
+                                : 10.0) * 365.25);
+                long sDays = Math.round(elapsedDays);
+                long eDays = Math.round(elapsedDays + durDays);
+                java.util.Calendar cs = java.util.Calendar
+                        .getInstance(java.util.TimeZone.getTimeZone("GMT"));
+                cs.clear();
+                cs.set(birthDay[0], birthDay[1] - 1, birthDay[2], 0, 0, 0);
+                cs.add(java.util.Calendar.DAY_OF_YEAR, (int) sDays);
+                java.util.Calendar ce = (java.util.Calendar) cs.clone();
+                ce.add(java.util.Calendar.DAY_OF_YEAR,
+                        (int) Math.max(1, eDays - sDays));
+                int bIdx = (mingIdx - i + 12) % 12;
+                Map<String, Object> dm = new LinkedHashMap<>();
+                dm.put("index", i);
+                dm.put("name", i == 0 ? "童限"
+                        : (yearSigns != null && i < yearSigns.length ? yearSigns[i]
+                                : ""));
+                dm.put("branch", zodiac[bIdx]);
+                dm.put("branchIndex", bIdx);
+                dm.put("years", Math.round(durDays / 365.25 * 10) / 10.0);
+                dm.put("startDate", String.format(java.util.Locale.ROOT,
+                        "%04d-%02d-%02d", cs.get(java.util.Calendar.YEAR),
+                        cs.get(java.util.Calendar.MONTH) + 1,
+                        cs.get(java.util.Calendar.DAY_OF_MONTH)));
+                dm.put("endDate", String.format(java.util.Locale.ROOT,
+                        "%04d-%02d-%02d", ce.get(java.util.Calendar.YEAR),
+                        ce.get(java.util.Calendar.MONTH) + 1,
+                        ce.get(java.util.Calendar.DAY_OF_MONTH)));
+                dm.put("startYear", cs.get(java.util.Calendar.YEAR));
+                dm.put("endYear", ce.get(java.util.Calendar.YEAR));
+                dm.put("startAge", (int) Math.round(sDays / 365.25) + 1);
+                dm.put("endAge", Math.max((int) Math.round(eDays / 365.25), 1));
+                dx.add(dm);
+                elapsedDays += durDays;
+            }
+            meta.put("daXian", dx);
+        } catch (Exception ignored) {
+        }
+
         // 月将/节气上下文
         if (solarTerms != null) {
             String[] seasonNames = Resource.getStringArray("season_starts");
@@ -514,6 +672,27 @@ public class ChartEngine {
                 customLon, customLat, name, male, hasNow, nowDay));
 
         return out;
+    }
+
+    private static String to24h(String s) {
+        if (s == null)
+            return "";
+        s = s.trim();
+        if (s.isEmpty() || s.startsWith("*"))
+            return "";
+        boolean pm = s.endsWith("PM");
+        boolean am = s.endsWith("AM");
+        if (!pm && !am)
+            return s;
+        s = s.substring(0, s.length() - 2).trim();
+        String[] parts = s.split(":");
+        int h = parseInt(parts.length > 0 ? parts[0] : "0", 0);
+        int mi = parseInt(parts.length > 1 ? parts[1] : "0", 0);
+        if (h == 12)
+            h = 0;
+        if (pm)
+            h += 12;
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", h, mi);
     }
 
     private Map<String, Object> inputEcho(Map<String, String> p, int[] birthDay,
