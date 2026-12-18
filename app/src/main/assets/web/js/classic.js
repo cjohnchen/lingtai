@@ -260,26 +260,35 @@
     }
     ring(gSha, 397, { stroke: C.line, 'stroke-width': 1.4 });
 
-    // ===== 二十八宿环（等分 28 格，字大清晰） =====
+    // ===== 二十八宿环（按各宿实际黄经起讫，宿度长短不一） =====
     var gXiu = mk('g', { 'class': 'mc-xiu' }, svg);
     var xn = xiu.length || 28;
     var xStep = 360 / xn;
-    var xStart = (xiu.length ? xiu[0].lon : 0);
     for (var xi = 0; xi < xn; xi++) {
       var x = xiu[xi] || { name: '', full: '', lon: 0 };
-      var xl1 = xStart + xi * xStep;
-      var xl2 = xl1 + xStep;
+      var xl1, xl2;
+      if (xiu.length) {
+        xl1 = Number(x.lon) || 0;
+        var nx = xiu[(xi + 1) % xn];
+        xl2 = Number(nx && nx.lon) || 0;
+        if (xl2 <= xl1) xl2 += 360;
+      } else {
+        xl1 = xi * xStep;
+        xl2 = xl1 + xStep;
+      }
       var xm = (xl1 + xl2) / 2;
+      var span = xl2 - xl1;
       var xiang = XIANG[x.name] || 'east';
       mk('path', { d: sectorPath(357, 396, xl1, xl2),
         fill: xi % 2 === 0 ? C.xiuA : C.xiuB, stroke: C.lineFaint, 'stroke-width': 1 }, gXiu);
       mk('path', { d: sectorPath(391, 397, xl1 + 0.15, xl2 - 0.15), fill: C.xiang[xiang] }, gXiu);
       var xp = polar(373, bearing(xm));
+      var xfs = span < 2 ? 12 : (span < 6 ? 16 : 22);
       rotText(gXiu, xp[0], xp[1], x.name, bearing(xm), {
-        fill: C.ink, 'font-size': 22, 'font-weight': '600',
+        fill: C.ink, 'font-size': xfs, 'font-weight': span < 6 ? '500' : '600',
         'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif"
       });
-      title(gXiu, x.full + '宿 · 黄经 ' + Number(x.lon || 0).toFixed(2) + '°');
+      title(gXiu, x.full + '宿 · 黄经 ' + Number(x.lon || 0).toFixed(2) + '° · 宿度 ' + span.toFixed(2) + '°');
     }
     ring(gXiu, 357, { stroke: C.line, 'stroke-width': 1.6 });
 
