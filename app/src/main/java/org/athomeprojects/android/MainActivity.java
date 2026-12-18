@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
             ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
         bridge = new MoiraBridge(this);
+        bridge.attachWebView(webView);
         webView.addJavascriptInterface(bridge, "AndroidMoira");
 
         webView.setWebViewClient(new WebViewClient() {

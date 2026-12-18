@@ -63,6 +63,7 @@
         <button class="tab active" data-tab="chart" role="tab">星盘</button>
         <button class="tab" data-tab="life" role="tab">禄命</button>
         <button class="tab" data-tab="interpret" role="tab">占断</button>
+        <button class="tab" data-tab="ai" role="tab">AI断课</button>
         <button class="tab" data-tab="db" role="tab">知识库</button>
         <button class="tab" data-tab="settings" role="tab">设置</button>
         <button class="tab" data-tab="about" role="tab">说明</button>
@@ -214,6 +215,81 @@
         <div id="interpretBody"></div>
       </div>
 
+      <!-- ===== AI 断课 ===== -->
+      <div class="tab-body" id="tab-ai" hidden>
+        <section class="card ai-config-card">
+          <header class="card-head">
+            <h3>DeepSeek 接入</h3>
+            <span class="ai-badge" id="aiConfigBadge">未配置</span>
+          </header>
+          <div class="ai-field">
+            <span>API Key（仅存本机）</span>
+            <div class="ai-key-row">
+              <input type="password" id="aiKey" class="in ai-key-input" placeholder="sk-..." autocomplete="off" spellcheck="false">
+              <button type="button" class="mini" id="aiKeyClear" title="清除本机保存的 Key">清除</button>
+            </div>
+          </div>
+          <div class="ai-two">
+            <label class="ai-field"><span>模型</span>
+              <select id="aiModel" class="in">
+                <option value="deepseek-chat">deepseek-chat（通用）</option>
+                <option value="deepseek-reasoner">deepseek-reasoner（深度思考）</option>
+              </select>
+            </label>
+            <label class="ai-field"><span>断课所问（可不填）</span>
+              <input type="text" id="aiQuestion" class="in" maxlength="120" placeholder="如：近岁事业、婚姻">
+            </label>
+          </div>
+          <details class="ai-advanced">
+            <summary>高级设置 · 接口地址</summary>
+            <label class="ai-field"><span>API 地址</span>
+              <input type="text" id="aiEndpoint" class="in" placeholder="https://api.deepseek.com/chat/completions" autocomplete="off" spellcheck="false">
+            </label>
+            <p class="card-note">默认官方接口 https://api.deepseek.com/chat/completions；如只填服务根地址会自动补 /chat/completions。仅允许 https。</p>
+          </details>
+          <div class="ai-actions">
+            <button type="button" id="aiRun" class="tool tool-accent">生成 AI 断课</button>
+            <button type="button" id="aiStop" class="tool" disabled>停止</button>
+            <button type="button" id="aiClear" class="tool">清空结果</button>
+          </div>
+          <div class="ai-status" id="aiStatus">正在准备…</div>
+          <p class="card-note">AI 断课结合《郑氏星案》断法、《看盘入手》起手次第与内嵌知识库节录，由 DeepSeek 生成。点击生成时，当前盘面摘要、离线占断与知识库节录会发送至所填接口；API Key 仅保存在本机。</p>
+        </section>
+
+        <section class="card" id="aiChartCard">
+          <header class="card-head">
+            <h3>本次命盘</h3>
+            <span class="ai-badge" id="aiChartBadge">—</span>
+          </header>
+          <div id="aiChartSummary" class="ai-chart-summary"><div class="empty-note">尚未排盘。</div></div>
+        </section>
+
+        <section class="card" id="aiKbCard" hidden>
+          <details class="ai-details" id="aiKbDetails">
+            <summary>知识库节录 <span id="aiKbCount"></span></summary>
+            <ul class="ai-item-list" id="aiKbList"></ul>
+          </details>
+        </section>
+
+        <section class="card ai-result-card" id="aiResultCard" hidden>
+          <header class="card-head">
+            <h3>AI 断课</h3>
+            <span class="ai-result-meta" id="aiResultMeta"></span>
+          </header>
+          <details class="ai-think" id="aiThink" hidden>
+            <summary>深度思考</summary>
+            <pre id="aiThinkText"></pre>
+          </details>
+          <div class="ai-answer" id="aiAnswer"></div>
+          <div class="ai-result-actions">
+            <button type="button" id="aiCopy" class="tool">复制断课</button>
+            <button type="button" id="aiExport" class="tool">导出 TXT</button>
+            <button type="button" id="aiRegen" class="tool">重新生成</button>
+          </div>
+          <p class="card-note" id="aiResultNote">AI 生成内容可能出错，请以知识库原文与离线占断页为准；仅作传统文化研究参考，不作确定性宿命断言。</p>
+        </section>
+      </div>
+
       <!-- ===== 知识库 ===== -->
       <div class="tab-body" id="tab-db" hidden>
         <section class="card db-search-card">
@@ -297,7 +373,7 @@
           <header class="card-head"><h3>本地数据</h3></header>
           <div class="form-actions">
             <button id="btnReset" class="tool">恢复默认参数</button>
-            <span class="card-note">输入参数仅保存在本机，不上传、不联网。</span>
+            <span class="card-note">输入参数仅保存在本机；除在「AI断课」中主动调用 DeepSeek 外，不上传、不联网。</span>
           </div>
         </section>
       </div>
@@ -306,8 +382,8 @@
       <div class="tab-body" id="tab-about" hidden>
         <section class="card about-card">
           <header class="card-head"><h3>关于本页</h3></header>
-          <p>本页是「灵台星海」离线 App 的开源重制版：以 Moira 原版引擎为内核，将排盘引擎、星历与界面全部内嵌在手机本地。</p>
-          <p>排盘、星曜表、天星化曜、本命神煞、格局与节气均由设备上的本地引擎实时计算，无需联网，不加载任何外部资源。</p>
+          <p>本页是「灵台星海」App 的开源重制版：以 Moira 原版引擎为内核，将排盘引擎、星历、知识库与界面全部内嵌在手机本地。</p>
+          <p>排盘、星曜表、天星化曜、本命神煞、格局、节气与离线占断均由设备上的本地引擎实时计算，无需联网，不加载任何外部资源。新增的「AI断课」仅在用户主动点击生成时，使用用户自备的 DeepSeek API Key 联网调用所选接口；不点击则不联网。</p>
         </section>
         <section class="card about-card">
           <header class="card-head"><h3>内核与致谢</h3></header>
@@ -331,6 +407,7 @@
             <li>洞微大限（原版 Moira 十二限）：命宫限自出生起算，年数由命度在宫中的位置决定（9 + 命度/3 年，即童限，约 9–19 年）；出童限后依次行相貌 10、福德 11、官禄 15、迁移 8、疾厄 7、夫妻 11、奴仆 4.5、男女 4.5、田宅 4.5、兄弟 5、财帛 5 年。外圈展示各限起始年、逐年刻度与流年限度蓝条；「大限年份」为生年逢十的年龄刻度行（10岁、20岁……）。</li>
             <li>「知识库」页是内嵌的七政四余学习数据库：按《课程纲要》八部分 47 条细目组织纲要、纲目详解、学习笔记、术语与原文典籍（约 317 万字），支持全文检索、按类型/板块筛选、查看来源与复制；也可在页面脚本或调试控制台调用 <code>window.KnowledgeDB</code>（stats / outline / getItem / getDoc / search / glossary）。</li>
             <li>「占断」页按内嵌知识库明文条件与当前盘面离线匹配：每条断语附原文引文与出处，可点开对应细目/详解核对；知识库未覆盖处明确标「资料未载」，知识库 4 条 ✗ 待补细目单独列出。十神化曜按知识库 03-1「生年干定十神化曜」重算，与星盘页化曜栏的 Moira 起例可能不同。该页仅供传统星命文化研究与兴趣参考，不作确定性宿命断言。</li>
+            <li>「AI断课」页需自备 DeepSeek API Key（默认接口 api.deepseek.com，仅支持 https，Key 仅存本机 localStorage）。点击「生成 AI 断课」时，会把双盘盘面摘要、离线占断结果与相关知识库节录发送给 DeepSeek；AI 按《郑氏星案》的格局—六亲—限路流年—总断劝诫结构与《看盘入手》起手次第输出，未载处应标「资料未载」。AI 生成内容可能有误，请以知识库原文与离线占断为准；不点击不联网，核心排盘与知识库仍完全离线。</li>
             <li>星曜表与圆盘联动：点击表中一行或盘上星曜可高亮对照。</li>
           </ul>
         </section>
@@ -346,6 +423,7 @@
   <script src="js/classic.js"></script>
   <script src="js/db.js"></script>
   <script src="js/interpret.js"></script>
+  <script src="js/ai.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

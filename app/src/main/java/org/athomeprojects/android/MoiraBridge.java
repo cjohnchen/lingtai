@@ -8,14 +8,26 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.net.URLDecoder;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -30,12 +42,19 @@ public class MoiraBridge {
 
     private final Context appContext;
     private final CountDownLatch ready = new CountDownLatch(1);
+    private final ConcurrentHashMap<String, DeepSeekCall> deepseekCalls = new ConcurrentHashMap<>();
     private volatile ChartEngine engine;
     private volatile Throwable initError;
     private volatile boolean started;
+    private volatile WebView webView;
 
     public MoiraBridge(Context context) {
         appContext = context.getApplicationContext();
+    }
+
+    /** Attach the WebView used for asynchronous AI callbacks (called on the UI thread). */
+    public void attachWebView(WebView view) {
+        webView = view;
     }
 
     public void start() {
@@ -142,8 +161,8 @@ public class MoiraBridge {
     public String info() {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("ok", true);
-        res.put("app", "灵台星海 离线版");
-        res.put("version", "1.2.0");
+        res.put("app", "灵台星海");
+        res.put("version", "1.6.0");
         res.put("offline", true);
         return Json.stringify(res);
     }
@@ -202,6 +221,275 @@ public class MoiraBridge {
             res.put("error", messageOf(t));
             return Json.stringify(res);
         }
+    }
+
+    // ---------- DeepSeek streaming bridge ----------
+
+    private static final class DeepSeekCall {
+        volatile boolean cancelled;
+        volatile HttpURLConnection conn;
+
+        void cancel() {
+            cancelled = true;
+            HttpURLConnection c = conn;
+            if (c != null) {
+                try {
+                    c.disconnect();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static void evalJavaScript(final WebView view, final String script) {
+        if (view == null)
+            return;
+        view.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    view.evaluateJavascript(script, null);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
+    private void emitDelta(String requestId, String kind, String text) {
+        String js = "window.MoiraAI&&window.MoiraAI.onDelta(" +
+                Json.stringify(requestId) + "," + Json.stringify(kind) + "," + Json.stringify(text) + ");";
+        evalJavaScript(webView, js);
+    }
+
+    private void emitDone(String requestId, String reason) {
+        String js = "window.MoiraAI&&window.MoiraAI.onDone(" +
+                Json.stringify(requestId) + "," + Json.stringify(reason == null ? "stop" : reason) + ");";
+        evalJavaScript(webView, js);
+    }
+
+    private void emitError(String requestId, String message) {
+        String js = "window.MoiraAI&&window.MoiraAI.onError(" +
+                Json.stringify(requestId) + "," + Json.stringify(message == null ? "未知错误" : message) + ");";
+        evalJavaScript(webView, js);
+    }
+
+    private static String readText(InputStream in, int limit) {
+        if (in == null)
+            return "";
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n, total = 0;
+            while ((n = in.read(buf)) > 0) {
+                if (total + n > limit)
+                    n = limit - total;
+                if (n <= 0)
+                    break;
+                out.write(buf, 0, n);
+                total += n;
+                if (total >= limit)
+                    break;
+            }
+            return out.toString("UTF-8");
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            try {
+                in.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static String apiErrorText(String body) {
+        if (body == null)
+            return "";
+        String raw = body.trim();
+        try {
+            JSONObject j = new JSONObject(raw);
+            JSONObject err = j.optJSONObject("error");
+            if (err != null) {
+                String msg = err.optString("message", "");
+                if (!msg.trim().isEmpty())
+                    return msg.trim();
+            }
+            String msg = j.optString("message", "");
+            if (!msg.trim().isEmpty())
+                return msg.trim();
+        } catch (Throwable ignored) {
+        }
+        return raw.length() > 400 ? raw.substring(0, 400) : raw;
+    }
+
+    private static String extractErrorFromChunk(JSONObject chunk) {
+        JSONObject err = chunk.optJSONObject("error");
+        if (err == null)
+            return "";
+        String msg = err.optString("message", "");
+        return msg.trim().isEmpty() ? "DeepSeek 返回错误" : msg.trim();
+    }
+
+    private void runDeepSeek(String requestId, String urlStr, String apiKey, String body, DeepSeekCall call) {
+        HttpURLConnection conn = null;
+        try {
+            if (call.cancelled) {
+                emitDone(requestId, "cancelled");
+                return;
+            }
+            URL url = new URL(urlStr);
+            conn = (HttpURLConnection) url.openConnection();
+            call.conn = conn;
+            conn.setConnectTimeout(20000);
+            conn.setReadTimeout(180000);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setDoInput(true);
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("Accept", "text/event-stream");
+            conn.setRequestProperty("User-Agent", "LingtaiXinghai/1.6.0 (Android)");
+            byte[] bytes = body.getBytes("UTF-8");
+            conn.setFixedLengthStreamingMode(bytes.length);
+            OutputStream out = conn.getOutputStream();
+            try {
+                out.write(bytes);
+            } finally {
+                out.close();
+            }
+            if (call.cancelled) {
+                emitDone(requestId, "cancelled");
+                return;
+            }
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                String errBody = readText(conn.getErrorStream(), 8000);
+                if (call.cancelled) {
+                    emitDone(requestId, "cancelled");
+                    return;
+                }
+                String msg = apiErrorText(errBody);
+                emitError(requestId, "DeepSeek HTTP " + code + (msg.isEmpty() ? "" : "：" + msg));
+                return;
+            }
+            String finishReason = "stop";
+            BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (call.cancelled) {
+                    emitDone(requestId, "cancelled");
+                    return;
+                }
+                if (!line.startsWith("data:"))
+                    continue;
+                String data = line.substring(5).trim();
+                if (data.isEmpty())
+                    continue;
+                if ("[DONE]".equals(data))
+                    break;
+                try {
+                    JSONObject chunk = new JSONObject(data);
+                    if (chunk.has("error")) {
+                        emitError(requestId, extractErrorFromChunk(chunk));
+                        return;
+                    }
+                    JSONArray choices = chunk.optJSONArray("choices");
+                    if (choices == null || choices.length() == 0)
+                        continue;
+                    JSONObject choice = choices.optJSONObject(0);
+                    if (choice == null)
+                        continue;
+                    JSONObject delta = choice.optJSONObject("delta");
+                    if (delta != null) {
+                        if (!delta.isNull("reasoning_content")) {
+                            String r = delta.optString("reasoning_content", "");
+                            if (!r.isEmpty())
+                                emitDelta(requestId, "reasoning", r);
+                        }
+                        if (!delta.isNull("content")) {
+                            String c = delta.optString("content", "");
+                            if (!c.isEmpty())
+                                emitDelta(requestId, "content", c);
+                        }
+                    }
+                    String fr = choice.optString("finish_reason", "");
+                    if (!fr.isEmpty() && !"null".equals(fr))
+                        finishReason = fr;
+                } catch (JSONException ignored) {
+                }
+            }
+            if (call.cancelled)
+                emitDone(requestId, "cancelled");
+            else
+                emitDone(requestId, finishReason);
+        } catch (Throwable t) {
+            if (call.cancelled)
+                emitDone(requestId, "cancelled");
+            else
+                emitError(requestId, messageOf(t));
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Throwable ignored) {
+                }
+            }
+            deepseekCalls.remove(requestId, call);
+        }
+    }
+
+    /**
+     * Start a streaming DeepSeek chat completion on a background thread.
+     * Returns {"ok":true} immediately; streamed chunks arrive through
+     * window.MoiraAI.onDelta(requestId, kind, text),
+     * window.MoiraAI.onDone(requestId, finishReason) and
+     * window.MoiraAI.onError(requestId, message).
+     */
+    @JavascriptInterface
+    public String deepseekStart(String requestId, String urlStr, String apiKey, String body) {
+        Map<String, Object> res = new LinkedHashMap<>();
+        try {
+            if (requestId == null || requestId.trim().isEmpty())
+                throw new IllegalArgumentException("requestId 不能为空");
+            if (apiKey == null || apiKey.trim().isEmpty())
+                throw new IllegalArgumentException("请先填写 DeepSeek API Key");
+            if (urlStr == null || urlStr.trim().isEmpty())
+                throw new IllegalArgumentException("API 地址不能为空");
+            URL url = new URL(urlStr.trim());
+            if (!"https".equalsIgnoreCase(url.getProtocol()))
+                throw new IllegalArgumentException("API 地址必须使用 https");
+            if (url.getHost() == null || url.getHost().isEmpty())
+                throw new IllegalArgumentException("API 地址无效");
+            if (body == null || body.trim().isEmpty())
+                throw new IllegalArgumentException("请求内容为空");
+            DeepSeekCall call = new DeepSeekCall();
+            DeepSeekCall old = deepseekCalls.put(requestId, call);
+            if (old != null)
+                old.cancel();
+            Thread thread = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    runDeepSeek(requestId, url.toString(), apiKey.trim(), body, call);
+                }
+            }, "moira-deepseek");
+            thread.setDaemon(true);
+            thread.setPriority(Thread.NORM_PRIORITY - 1);
+            thread.start();
+            res.put("ok", true);
+        } catch (Throwable t) {
+            Log.w(TAG, "deepseekStart failed", t);
+            res.put("ok", false);
+            res.put("error", messageOf(t));
+        }
+        return Json.stringify(res);
+    }
+
+    @JavascriptInterface
+    public void deepseekCancel(String requestId) {
+        if (requestId == null)
+            return;
+        DeepSeekCall call = deepseekCalls.get(requestId);
+        if (call != null)
+            call.cancel();
     }
 
     private static String sanitizeName(String fileName) {
