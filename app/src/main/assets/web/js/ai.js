@@ -20,6 +20,7 @@
   var KB_STAR_CHAR_LIMIT = 32000;
   var KB_NOTE_CHAR_LIMIT = 12000;
   var KB_KANPAN_CHAR_LIMIT = 20000;
+  var KB_KANPAN_FULL_CHAR_LIMIT = 120000;
   var KANPAN_CHUNK_MAX = 360;
   var KANPAN_CHUNK_CACHE = {};
   var REQUEST_TIMEOUT_MS = 900000;
@@ -175,6 +176,7 @@
     kbKanpanText: '',
     kbKanpanChars: 0,
     kbKanpanTopics: [],
+    kbKanpanMode: 'core',
     kbExtraDocs: [],
     kbExtraChars: 0,
     kbRequested: false,
@@ -209,7 +211,7 @@
   var pendingDelTimer = null;
 
   var SYSTEM_PROMPT = [
-    '你是「星海琼林」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）以及今人文章汇编《看盘入手》34 篇全文；本次提示词按 2 万字预算随附《看盘入手》34 篇全篇索引与逐篇原文节选（非逐字全文），索引仅作检索定位，引号引文须取自原文节录；《看盘入手》属今人汇编（非古籍），引用与论断须严守史料层次。',
+    '你是「星海琼林」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）以及今人文章汇编《看盘入手》34 篇全文；本次提示词按所选资料模式随附《看盘入手》34 篇全篇索引：核心库模式为 2 万字预算的逐篇原文节选（非逐字全文），全库模式为 12 万字预算的 34 篇原文全文；无论何种模式，索引仅作检索定位，引号引文须取自所附原文节录或全文；《看盘入手》属今人汇编（非古籍），引用与论断须严守史料层次。',
     '',
     '一、起手次第（据《看盘入手》今人汇编整理，非古籍；参《郑氏星案》原断）',
     '1. 先定太极为我：以命度为命（命度主），命宫为命之家（命宫主），月为身主（身宫、身度）；先看命宫、命度、身主月与身度落于何宫何度。',
@@ -225,7 +227,7 @@
     '5. 保留分寸：推演不是断言，用「主」「多」「宜」「或见」「有…之象」「须防」「可期」等审慎措辞，说明条件与变数；不得把推演伪装成古籍原文，不得虚构出处、页码或确定性结果。',
     '',
     '三、证据边界与底线（必须遵守）',
-    '1. 引号内的引文、古籍名、细目编号、案号与篇名必须出自所附【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】明文；不得编造古籍、引文、细目、案号、篇名、页码、年份或人物。未附内容不得声称查阅。《看盘入手》34 篇全篇索引仅作检索定位，不得把索引要旨当作原文引用，也不得虚构未节录内容；引号引文须取自所附原文节录并标〔看盘入手·篇名〕。',
+    '1. 引号内的引文、古籍名、细目编号、案号与篇名必须出自所附【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】明文；不得编造古籍、引文、细目、案号、篇名、页码、年份或人物。未附内容不得声称查阅。《看盘入手》34 篇全篇索引仅作检索定位，不得把索引要旨当作原文引用；核心库模式下不得虚构未节录内容，引号引文须取自所附原文节录；全库模式下引号引文须逐字取自所附原文全文；均标〔看盘入手·篇名〕。',
     '2. 只有确实缺少必要盘面数据（如未提供出生时辰或流年）、或所问涉及盘面无相应可推之象的外部事实时，才写「资料未载」并说明所缺依据；即便写「资料未载」，也应说明可据现有盘面与哪些已载原理作有限推演，或需补何数据。不得以「资料未载」代替对盘面的分析与推演。',
     '3. 严格区分史料层次：郑氏原断（《张果星宗》卷十原案，标〔星案·郑氏 XX〕；杜氏星案标〔星案·杜氏〕）、今人注释本（九紫注、李光浦新诠、双鱼戏水、李光浦续注，分标〔注·九紫·星案 XX〕等；所喜/所忌与注释本所录原文标〔注本·星案 XX〕）、今人文章汇编《看盘入手》（标〔看盘入手·篇名〕，非古籍）。材料未标明为郑氏原断者，不得称「郑氏云」或古籍原文；引注家须标明注家名，引用《看盘入手》不得称其为古籍。',
     '4. 不作确定性宿命断言：不用「必死、必定、一定、注定」等词预测具体事件或年份；不推算具体死期；不作医疗诊断、法律意见或投资建议。健康只作传统象义提醒并建议及时就医；财务只作传统文化研究参考。',
@@ -302,10 +304,16 @@
     // 专注 deepseek-flash：旧配置中的 deepseek-chat / deepseek-reasoner 一并迁移。
     return AI_MODEL;
   }
+  function normalizeKanpanMode(v) {
+    return v === 'full' ? 'full' : 'core';
+  }
+  function kanpanModeLabel(v) {
+    return normalizeKanpanMode(v) === 'full' ? '12 万字全库' : '2 万字核心库';
+  }
 
   // ---------- config ----------
   function loadConfig() {
-    var cfg = { apiKey: '', model: AI_MODEL, question: '', endpoint: '' };
+    var cfg = { apiKey: '', model: AI_MODEL, question: '', endpoint: '', kanpanMode: 'core' };
     var p = null;
     try { p = parseJsonSafe(localStorage.getItem(STORE_KEY)); } catch (e) { p = null; }
     if (p && typeof p === 'object') {
@@ -313,6 +321,7 @@
       cfg.model = normalizeModel(p.model);
       if (typeof p.question === 'string') cfg.question = p.question;
       if (typeof p.endpoint === 'string') cfg.endpoint = p.endpoint;
+      cfg.kanpanMode = normalizeKanpanMode(p.kanpanMode);
     }
     return cfg;
   }
@@ -322,11 +331,14 @@
   }
   function syncConfigFromUi() {
     var key = $('aiKey'), model = $('aiModel'), question = $('aiQuestion'), endpoint = $('aiEndpoint');
+    var kbMode = $('aiKbMode');
+    var prevMode = normalizeKanpanMode(S.config && S.config.kanpanMode);
     S.config = {
       apiKey: key ? key.value.trim() : '',
       model: normalizeModel(model ? model.value : AI_MODEL),
       question: question ? question.value.trim() : '',
-      endpoint: endpoint ? endpoint.value.trim() : ''
+      endpoint: endpoint ? endpoint.value.trim() : '',
+      kanpanMode: normalizeKanpanMode(kbMode ? kbMode.value : prevMode)
     };
     saveConfig();
     updateConfigBadge();
@@ -338,6 +350,7 @@
     if ($('aiModel')) $('aiModel').value = normalizeModel(S.config.model);
     if ($('aiQuestion')) $('aiQuestion').value = S.config.question || '';
     if ($('aiEndpoint')) $('aiEndpoint').value = S.config.endpoint || '';
+    if ($('aiKbMode')) $('aiKbMode').value = normalizeKanpanMode(S.config.kanpanMode);
     updateConfigBadge();
   }
   function updateConfigBadge() {
@@ -1104,7 +1117,10 @@
     S.kbKanpanText = '';
     S.kbKanpanChars = 0;
     S.kbKanpanTopics = [];
-    var limit = KB_KANPAN_CHAR_LIMIT;
+    var mode = normalizeKanpanMode(S.config && S.config.kanpanMode);
+    S.kbKanpanMode = mode;
+    var isFull = mode === 'full';
+    var limit = isFull ? KB_KANPAN_FULL_CHAR_LIMIT : KB_KANPAN_CHAR_LIMIT;
     var metas = window.KnowledgeDB.docs({ type: '看盘入手' }) || [];
     var docs = [];
     metas.forEach(function (m) {
@@ -1141,7 +1157,9 @@
       return { doc: d, chunks: chunks };
     });
 
-    var indexLines = ['【《看盘入手》34 篇全篇索引（仅作定位，不代替原文；引号引文须取自下方原文节录）】'];
+    var indexLines = [isFull
+      ? '【《看盘入手》34 篇全篇索引（全库模式；仅作定位，不代替下方原文全文）】'
+      : '【《看盘入手》34 篇全篇索引（核心库模式；仅作定位，不代替下方原文节录；引号引文须取自原文节录）】'];
     entries.forEach(function (x) {
       var ix = KANPAN_INDEX[x.doc.id] || [];
       var gist = ix[0] || '';
@@ -1154,7 +1172,39 @@
         (tags ? '〔' + tags + '〕' : ''));
     });
     var indexText = indexLines.join('\n');
-    var excerptHeader = '【《看盘入手》原文节录（逐篇覆盖 ' + entries.length + '/' + entries.length +
+    if (isFull) {
+      var fullHeader = '【《看盘入手》34 篇原文全文（全库模式；引用标〔看盘入手·篇名〕）】';
+      var fullBlocks = [], fullDocs = [], fullBodies = [];
+      entries.forEach(function (x) {
+        var body = kanpanBodyText(x.doc);
+        if (!body) return;
+        var block = '〔看盘入手·' + x.doc.title + '〕\n' + body;
+        fullBlocks.push(block);
+        fullDocs.push({
+          id: x.doc.id, label: '看盘入手', title: x.doc.title,
+          chars: block.length, why: '全库全文'
+        });
+        fullBodies.push(body);
+      });
+      var fullText = indexText + '\n\n' + fullHeader +
+        (fullBlocks.length ? '\n' + fullBlocks.join('\n\n') : '');
+      if (fullText.length > limit) {
+        fullText = fullText.slice(0, Math.max(0, limit - 14)) + '\n……（节略）';
+      }
+      S.kbKanpanText = fullText;
+      S.kbKanpanChars = fullText.length;
+      S.kbKanpanDocs = fullDocs;
+      var fullHay = fullBodies.join('\n');
+      S.kbKanpanTopics = activeTopics.map(function (tp) {
+        return {
+          tag: tp.tag,
+          covered: tp.kw.some(function (k) { return fullHay.indexOf(k) >= 0; }),
+          hits: tp.hits.slice(0, 4)
+        };
+      });
+      return;
+    }
+    var excerptHeader = '【《看盘入手》原文节录（核心库模式；逐篇覆盖 ' + entries.length + '/' + entries.length +
       ' 篇；引用标〔看盘入手·篇名〕）】';
     var excerptBudget = limit - indexText.length - 2 - excerptHeader.length - 1;
     var chosen = {}, selected = [];
@@ -1415,7 +1465,7 @@
     S.kbNoteText = noteChunks.join('\n\n');
     S.kbNoteChars = noteUsed;
 
-    // 《看盘入手》34 篇今人汇编：常驻全篇索引，逐篇至少一段原文，主题覆盖，去重，预算 2 万字。
+    // 《看盘入手》34 篇今人汇编：常驻全篇索引，核心库按 2 万字预算逐篇节选原文；全库随附 34 篇原文全文（12 万字预算）。
     buildKanpanCollection(analysis, ranked, terms);
     S.kbNoteDocs.forEach(function (d) {
       S.kbExtraDocs.push({ id: d.id, label: d.label, title: d.title, chars: d.chars, why: d.why });
@@ -1441,6 +1491,8 @@
     S.kbKanpanDocs = [];
     S.kbKanpanText = '';
     S.kbKanpanChars = 0;
+    S.kbKanpanTopics = [];
+    S.kbKanpanMode = normalizeKanpanMode(S.config && S.config.kanpanMode);
     S.kbExtraDocs = [];
     S.kbExtraChars = 0;
   }
@@ -1494,7 +1546,8 @@
       if (S.kbDocs.length) bits.push(S.kbDocs.length + ' 篇摘录 · ' + fmtChars(S.kbDocChars));
       if (S.kbStarChars) bits.push('星案原案 ' + (S.kbStarCount || 0) + ' 案 · ' + fmtChars(S.kbStarChars));
       if (S.kbNoteDocs.length) bits.push('注本 ' + S.kbNoteDocs.length + ' 案 · ' + fmtChars(S.kbNoteChars));
-      if (S.kbKanpanDocs.length) bits.push('看盘入手 ' + S.kbKanpanDocs.length + '/34 篇 · 索引+节录 ' + fmtChars(S.kbKanpanChars));
+      if (S.kbKanpanDocs.length) bits.push('看盘入手 ' + S.kbKanpanDocs.length + '/34 篇 · ' +
+        (S.kbKanpanMode === 'full' ? '全库 ' : '核心库 ') + fmtChars(S.kbKanpanChars));
       cnt.textContent = '（' + bits.join(' + ') + '）';
     }
     var html = S.kbItems.map(function (it) {
@@ -1782,12 +1835,18 @@
       var kpTopicTxt = kpTopics.length
         ? ('；主题覆盖 ' + kpTopicOk + '/' + kpTopics.length + (kpTopicMiss.length ? '（未覆盖：' + kpTopicMiss.join('、') + '）' : ''))
         : '';
-      out += ' 《看盘入手》今人文章汇编 34 篇全篇索引 + 逐篇原文节选（原文覆盖 ' + nKp + '/34 篇，索引+节录 ' +
-        fmtChars(S.kbKanpanChars) + '，预算 ' + fmtChars(KB_KANPAN_CHAR_LIMIT) +
-        '；核心起手篇 01/02/04/05 优先，按所问/盘面主题覆盖原文段并跳过近似重复' + kpTopicTxt + '）：' +
-        S.kbKanpanDocs.map(function (d) {
-          return '《' + d.title + '》（' + (d.why || '起手次第') + '）';
-        }).join('；') + '。';
+      if (S.kbKanpanMode === 'full') {
+        out += ' 《看盘入手》今人文章汇编 34 篇全篇索引 + 34 篇原文全文（全库模式；原文覆盖 ' + nKp + '/34 篇，索引+全文 ' +
+          fmtChars(S.kbKanpanChars) + '，预算 ' + fmtChars(KB_KANPAN_FULL_CHAR_LIMIT) +
+          '；篇目见下方全篇索引，引号引文须逐字取自所附原文全文并标〔看盘入手·篇名〕' + kpTopicTxt + '）。';
+      } else {
+        out += ' 《看盘入手》今人文章汇编 34 篇全篇索引 + 逐篇原文节选（核心库模式；原文覆盖 ' + nKp + '/34 篇，索引+节录 ' +
+          fmtChars(S.kbKanpanChars) + '，预算 ' + fmtChars(KB_KANPAN_CHAR_LIMIT) +
+          '；核心起手篇 01/02/04/05 优先，按所问/盘面主题覆盖原文段并跳过近似重复' + kpTopicTxt + '）：' +
+          S.kbKanpanDocs.map(function (d) {
+            return '《' + d.title + '》（' + (d.why || '起手次第') + '）';
+          }).join('；') + '。';
+      }
     }
     return out;
   }
@@ -1837,7 +1896,11 @@
     lines.push('【郑氏星案原案全录（《张果星宗》卷十郑氏 40 案原断 + 杜氏星案；引用标〔星案·郑氏 XX〕或〔星案·杜氏〕，不得与今人注释混同）】');
     lines.push(S.kbStarText || '资料未载：星案全录尚未加载。');
     lines.push('');
-    lines.push('【星案注释与看盘入手检索摘录（注释本：所喜/所忌与注释本所录郑氏原文标〔注本·星案 XX〕；九紫注标〔注·九紫·星案 XX〕；李光浦新诠/续注标〔注·李光浦·星案 XX〕；双鱼戏水标〔注·双鱼戏水·星案 XX〕。《看盘入手》为今人文章汇编，非古籍，标〔看盘入手·篇名〕；文末先列 34 篇全篇索引，仅作定位，引号引文须取自其下原文节录，不得把索引要旨当原文或虚构未节录内容）】');
+    var kpMode = normalizeKanpanMode(S.kbKanpanMode);
+    var kpModeNote = kpMode === 'full'
+      ? '本次《看盘入手》为 12 万字全库模式：文末先列 34 篇全篇索引（仅作定位），其后随附 34 篇原文全文，引号引文须逐字取自所附原文全文并标〔看盘入手·篇名〕，不得把索引要旨当原文'
+      : '本次《看盘入手》为 2 万字核心库模式：文末先列 34 篇全篇索引（仅作定位），其后随附逐篇原文节录，引号引文须取自原文节录并标〔看盘入手·篇名〕，不得把索引要旨当原文或虚构未节录内容';
+    lines.push('【星案注释与看盘入手检索摘录（' + kanpanModeLabel(kpMode) + '；注释本：所喜/所忌与注释本所录郑氏原文标〔注本·星案 XX〕；九紫注标〔注·九紫·星案 XX〕；李光浦新诠/续注标〔注·李光浦·星案 XX〕；双鱼戏水标〔注·双鱼戏水·星案 XX〕。《看盘入手》为今人文章汇编，非古籍，标〔看盘入手·篇名〕；' + kpModeNote + '）】');
     lines.push((S.kbNoteText || '（本次无注释本摘录）') + '\n\n' + (S.kbKanpanText || '（本次无《看盘入手》摘录）'));
     lines.push('');
     lines.push('说明：知识库中标 ○/✗ 的细目只表示原始整理资料在该专题有缺口，不等于不能推算；请依据已载原理与完整盘面自行推演并标注〔推演·细目 XX-X〕或〔推演·星案 XX〕，不要动辄写「资料未载」。郑氏原断（〔星案·郑氏 XX〕/〔星案·杜氏〕）、今人注释本（〔注本·星案 XX〕/〔注·九紫·星案 XX〕/〔注·李光浦·星案 XX〕/〔注·双鱼戏水·星案 XX〕）与《看盘入手》今人汇编（〔看盘入手·篇名〕，非古籍）须分清史料层次。');
@@ -3041,23 +3104,24 @@
       updateConfigBadge();
       setStatus('', '已清除本机保存的 API Key。');
     });
-    ['aiModel', 'aiQuestion', 'aiEndpoint'].forEach(function (id) {
+    ['aiModel', 'aiQuestion', 'aiEndpoint', 'aiKbMode'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
-      el.addEventListener('input', function () {
+      function applyCfg() {
         if (!S.config) S.config = loadConfig();
         if (id === 'aiModel') S.config.model = normalizeModel(el.value);
         else if (id === 'aiQuestion') S.config.question = el.value.trim();
         else if (id === 'aiEndpoint') S.config.endpoint = el.value.trim();
+        else if (id === 'aiKbMode') {
+          S.config.kanpanMode = normalizeKanpanMode(el.value);
+          saveConfig();
+          if (!S.running && S.kbRequested) refreshKb();
+          return;
+        }
         saveConfig();
-      });
-      el.addEventListener('change', function () {
-        if (!S.config) S.config = loadConfig();
-        if (id === 'aiModel') S.config.model = normalizeModel(el.value);
-        else if (id === 'aiQuestion') S.config.question = el.value.trim();
-        else if (id === 'aiEndpoint') S.config.endpoint = el.value.trim();
-        saveConfig();
-      });
+      }
+      el.addEventListener('input', applyCfg);
+      el.addEventListener('change', applyCfg);
     });
     var run = $('aiRun');
     if (run) run.addEventListener('click', function () { startRequest(false); });
