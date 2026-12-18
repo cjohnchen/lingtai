@@ -170,6 +170,7 @@
     setDateParts('inNow', p.now || nowLocalInput());
     $('inName').value = p.name || '';
     $('inSex').value = p.sex || 'male';
+    if ($('inSexTop')) $('inSexTop').value = p.sex || 'male';
     $('inUseNow').checked = !!p.useNow;
     $('inZodiac').value = p.zodiac === 'sidereal' ? 'sidereal' : 'tropical';
     $('inCity').value = (p.place && p.place.city) || '';
@@ -218,7 +219,7 @@
     p.date = bd.date;
     p.time = bd.time;
     p.name = $('inName').value.trim();
-    p.sex = $('inSex').value;
+    p.sex = $('inSexTop') ? $('inSexTop').value : $('inSex').value;
     p.useNow = $('inUseNow').checked;
     var nd = readDateParts('inNow');
     p.now = nd.date + 'T' + nd.time;
@@ -930,7 +931,20 @@
     ['inName'].forEach(function (id) {
       $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') compute(); });
     });
-    $('inSex').addEventListener('change', function () { if (state.data) compute(); });
+    function syncSex(val) {
+      var v = val === 'female' ? 'female' : 'male';
+      if ($('inSex')) $('inSex').value = v;
+      if ($('inSexTop')) $('inSexTop').value = v;
+      if (state.params) state.params.sex = v;
+    }
+    if ($('inSexTop')) $('inSexTop').addEventListener('change', function () {
+      syncSex(this.value);
+      if (state.data) compute();
+    });
+    $('inSex').addEventListener('change', function () {
+      syncSex(this.value);
+      if (state.data) compute();
+    });
 
     $('tableMode').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-m]');
