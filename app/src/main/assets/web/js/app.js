@@ -434,9 +434,13 @@
         if (!seg) return '';
         var lon = Number(seg.lon) || 0;
         var dd = ((lon % 30) + 30) % 30;
-        var a = Math.floor(dd + 1e-9);
-        var mi = Math.floor((dd - a) * 60 + 1e-6);
-        return (seg.branch || '') + ' ' + a + '\u00b0' + (mi < 10 ? '0' : '') + mi + '\u2032';
+        var total = Math.round(dd * 3600);
+        var a = Math.floor(total / 3600);
+        var rem = total - a * 3600;
+        var mi = Math.floor(rem / 60);
+        var sec = rem - mi * 60;
+        return (seg.branch || '') + ' ' + a + '\u00b0' + (mi < 10 ? '0' : '') + mi + '\u2032' +
+          (sec < 10 ? '0' : '') + sec + '\u2033';
       }
       var pls = m.pillars || [];
       var stems = pls.map(function (p) { return (p.ganzhi || '').slice(0, 1); }).join('');

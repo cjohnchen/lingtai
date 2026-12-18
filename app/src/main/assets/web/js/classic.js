@@ -100,14 +100,26 @@
     if (!seg) return '';
     var lon = typeof seg.lon === 'number' ? seg.lon : 0;
     var d = ((lon % 30) + 30) % 30;
-    var a = Math.floor(d + 1e-9);
-    var m = Math.floor((d - a) * 60 + 1e-6);
+    var total = Math.round(d * 3600);
+    var a = Math.floor(total / 3600);
+    var rem = total - a * 3600;
+    var m = Math.floor(rem / 60);
+    var sec = rem - m * 60;
     var s = seg.branch ? (seg.branch + ' ') : '';
-    return s + a + '°' + (m < 10 ? '0' : '') + m + '\u2032';
+    return s + a + '°' + (m < 10 ? '0' : '') + m + '\u2032' + (sec < 10 ? '0' : '') + sec + '\u2033';
   }
-  function xiuShort(s) {
+  function fmtXiuShort(s) {
     if (!s) return '';
-    return String(s).replace(/^\d+/, '');
+    var m = /^(\d+)\s*([\u4e00-\u9fff])([木金土日月火水])(?:(\d+)['\u2032]?(\d+)?)?/.exec(String(s).trim());
+    if (!m) return String(s).replace(/^\d+/, '');
+    var deg = parseInt(m[1], 10);
+    var min = m[4] ? parseInt(m[4], 10) : 0;
+    var out = m[2] + m[3] + ' ' + deg + '\u00b0' + (min < 10 ? '0' : '') + min + '\u2032';
+    if (m[5] != null) {
+      var sec = parseInt(m[5], 10);
+      out += (sec < 10 ? '0' : '') + sec + '\u2033';
+    }
+    return out;
   }
   function currentLimit(meta, nowY) {
     var dx = meta.daXian || [];
@@ -493,7 +505,7 @@
     var rows = [
       ['命宫', fmtDegShort(meta.life)],
       ['身宫', fmtDegShort(meta.self)],
-      ['命度', xiuShort(meta.life && meta.life.xiu)],
+      ['命度', fmtXiuShort(meta.life && meta.life.xiu)],
       ['大限', curLimit ? ((curLimit.name || '') + (curLimit.branch ? ' ' + curLimit.branch : '')) : '—']
     ];
     rows.forEach(function (r, idx) {
