@@ -19,7 +19,9 @@
   var KB_DOC_CHAR_LIMIT = 16000;
   var KB_STAR_CHAR_LIMIT = 32000;
   var KB_NOTE_CHAR_LIMIT = 12000;
-  var KB_KANPAN_CHAR_LIMIT = 12000;
+  var KB_KANPAN_CHAR_LIMIT = 20000;
+  var KANPAN_CHUNK_MAX = 360;
+  var KANPAN_CHUNK_CACHE = {};
   var REQUEST_TIMEOUT_MS = 900000;
   var AI_MODEL = 'deepseek-flash';
   var AI_EFFORT = 'high';
@@ -90,6 +92,57 @@
     '08-6': ['星宿星官', '取象', '命度', '纳音']
   };
 
+  // 《看盘入手》34 篇全篇索引（篇目要旨与主题标签，仅作检索定位，不代替原文）。
+  var KANPAN_INDEX = {
+    'kanpan-01': ['学看盘门径与入手次第：定太极为我，命宫主、命度主、身主与四时昼夜兼看', '起手/太极'],
+    'kanpan-02': ['霍敏卿首诀：宫主为重、度主次之；八字为体、五星为用；审十一曜吊照与天官化曜', '起手/天官'],
+    'kanpan-03': ['时空构：二十八宿为经、十一曜为纬，宫必含宿、宿必在其宫', '理法/宿度'],
+    'kanpan-04': ['观星要诀与二十四秘法：三主得局、论四时、分昼夜、辨阴阳', '起手/要诀'],
+    'kanpan-05': ['十二宫所守拱照活变：以度主为要、宫主次之，身命主与逐宫活看', '起手/十二宫'],
+    'kanpan-06': ['星盘类比模型：十二宫、二十八宿、十一曜入门类比', '基础/入门'],
+    'kanpan-07': ['以养猫为例：用地支生刑合害取象的技法示例', '技法/地支'],
+    'kanpan-08': ['行限如何看限看流年：命宫命主、限主限度与流年吉凶', '行限/流年'],
+    'kanpan-09': ['流年流星的用法：流星须参原守，恩难冲照方成吉凶', '流年/流星'],
+    'kanpan-10': ['看命总论《御定五星精义》：何时以命宫主、何时以命度主定命', '理法/命主'],
+    'kanpan-11': ['评定命局富贵寿贤贫贱夭愚的《八格赋》与考文之法', '格局/八格'],
+    'kanpan-12': ['大限行度要诀：限宫主与限度主兼看，生克制化与神煞刃', '行限/大限'],
+    'kanpan-13': ['小限法论流年：大限、小限、月限、日曜的分层取用', '流年/小限'],
+    'kanpan-14': ['命限流年总论：由原局到限、由限到流年，原守与流星相参', '行限/流年'],
+    'kanpan-15': ['星盘集论（一）：用星高强、命宫神煞、日月官福拱夹', '技法/集论'],
+    'kanpan-16': ['星盘集论（二）：昼夜罗日、行限恶弱耗神、四水度安命', '技法/集论'],
+    'kanpan-17': ['星盘集论（三）：煞星前后、吉星单行、退行升殿与行限', '技法/集论'],
+    'kanpan-18': ['星盘集论（四）：三合局主、二母争权、旺火制水与太岁冲填', '技法/集论'],
+    'kanpan-19': ['天官派论法：年干化曜，正官为天官，命宫命度与正财', '天官/化曜'],
+    'kanpan-20': ['天官派论法（续）：天官伤禄破福、行天官度、科甲引动', '天官/科甲'],
+    'kanpan-21': ['女命论注解：古法女命取用与现代变通，身命财福夫星', '女命/六亲'],
+    'kanpan-22': ['天官经论命主旨：命度主得地得度，天官正财成格', '天官/命主'],
+    'kanpan-23': ['童限的排法与看法：童限起例与小儿关煞', '限运/童限'],
+    'kanpan-24': ['分清禄勋、禄元、禄神、天禄、天元禄的起法与用法', '神煞/禄'],
+    'kanpan-25': ['太阳与日命人喜忌总论：日之庙旺升殿与昼夜喜忌', '七政/太阳/喜忌'],
+    'kanpan-26': ['太阴与月命人喜忌总论：四时昼夜喜忌、性情星性（先明四时，须分昼夜）', '七政/太阴/四时'],
+    'kanpan-27': ['论夫妻宫看法：夫妻宫神煞、长生与吉星，以命定吉凶', '婚姻/夫妻宫'],
+    'kanpan-28': ['七政看盘争议分歧点：星制取舍、宫位与宿度', '理法/星制'],
+    'kanpan-29': ['《星盘集论》完整版：诸宫主星、官福与生克总结', '技法/集论'],
+    'kanpan-30': ['论强弱：得时得令与身命田财官福主星之强弱', '理法/强弱'],
+    'kanpan-31': ['女命之《闺门篇》：以迁移宫为闺门，论女命德性与喜忌', '女命/闺门'],
+    'kanpan-32': ['《临行歌》《金箱歌》：命身宫、值难忌囚与殿驾贵勋口诀', '口诀/要诀'],
+    'kanpan-33': ['论十二地支宫喜忌：十二宫五行喜忌与火罗土计', '理法/十二宫'],
+    'kanpan-34': ['《天官五星集腋》行限技法：原守推详、流年尤急、限度消长', '行限/流年/天官']
+  };
+  // 断课覆盖主题：确保盘面/所问涉及的每个主题至少检得一段《看盘入手》原文。
+  var KANPAN_TOPICS = [
+    { tag: '起手三主', kw: ['入手', '起手', '命宫主', '命度主', '身主', '三主', '太极', '安命'] },
+    { tag: '四时昼夜', kw: ['四时', '月令', '昼夜', '旺相休囚死', '向明', '背曜', '时令'] },
+    { tag: '天官化曜', kw: ['天官', '化曜', '十神', '正官', '文星', '魁星'] },
+    { tag: '行限流年', kw: ['大限', '小限', '行限', '流年', '太岁', '限度', '限主', '童限'] },
+    { tag: '婚姻六亲', kw: ['夫妻', '婚姻', '六亲', '父母', '子女', '女命', '闺门'] },
+    { tag: '财官事业', kw: ['财帛', '正财', '偏财', '官禄', '事业', '科甲', '职元', '爵星'] },
+    { tag: '神煞宿度', kw: ['神煞', '禄勋', '禄元', '天禄', '宿度', '二十八宿', '升殿', '入垣', '庙旺'] },
+    { tag: '十二宫位', kw: ['十二宫', '宫主', '度主', '强宫', '弱宫'] },
+    { tag: '日月喜忌', kw: ['太阳', '太阴', '日命', '月命', '水孛', '火罗', '喜忌'] },
+    { tag: '强弱格局', kw: ['强弱', '八格', '格局', '富贵', '贫贱'] }
+  ];
+
   var STATUS_LABEL = {
     match: '条件合', partial: '部分合', derived: '据文义', fact: '盘面核对', none: '未见'
   };
@@ -121,6 +174,7 @@
     kbKanpanDocs: [],
     kbKanpanText: '',
     kbKanpanChars: 0,
+    kbKanpanTopics: [],
     kbExtraDocs: [],
     kbExtraChars: 0,
     kbRequested: false,
@@ -155,7 +209,7 @@
   var pendingDelTimer = null;
 
   var SYSTEM_PROMPT = [
-    '你是「星海琼林」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）以及今人文章汇编《看盘入手》34 篇全文；《看盘入手》属今人汇编（非古籍），引用与论断须严守史料层次。',
+    '你是「星海琼林」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）以及今人文章汇编《看盘入手》34 篇全文；本次提示词按 2 万字预算随附《看盘入手》34 篇全篇索引与逐篇原文节选（非逐字全文），索引仅作检索定位，引号引文须取自原文节录；《看盘入手》属今人汇编（非古籍），引用与论断须严守史料层次。',
     '',
     '一、起手次第（据《看盘入手》今人汇编整理，非古籍；参《郑氏星案》原断）',
     '1. 先定太极为我：以命度为命（命度主），命宫为命之家（命宫主），月为身主（身宫、身度）；先看命宫、命度、身主月与身度落于何宫何度。',
@@ -171,7 +225,7 @@
     '5. 保留分寸：推演不是断言，用「主」「多」「宜」「或见」「有…之象」「须防」「可期」等审慎措辞，说明条件与变数；不得把推演伪装成古籍原文，不得虚构出处、页码或确定性结果。',
     '',
     '三、证据边界与底线（必须遵守）',
-    '1. 引号内的引文、古籍名、细目编号、案号与篇名必须出自所附【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】明文；不得编造古籍、引文、细目、案号、篇名、页码、年份或人物。未附内容不得声称查阅。',
+    '1. 引号内的引文、古籍名、细目编号、案号与篇名必须出自所附【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】明文；不得编造古籍、引文、细目、案号、篇名、页码、年份或人物。未附内容不得声称查阅。《看盘入手》34 篇全篇索引仅作检索定位，不得把索引要旨当作原文引用，也不得虚构未节录内容；引号引文须取自所附原文节录并标〔看盘入手·篇名〕。',
     '2. 只有确实缺少必要盘面数据（如未提供出生时辰或流年）、或所问涉及盘面无相应可推之象的外部事实时，才写「资料未载」并说明所缺依据；即便写「资料未载」，也应说明可据现有盘面与哪些已载原理作有限推演，或需补何数据。不得以「资料未载」代替对盘面的分析与推演。',
     '3. 严格区分史料层次：郑氏原断（《张果星宗》卷十原案，标〔星案·郑氏 XX〕；杜氏星案标〔星案·杜氏〕）、今人注释本（九紫注、李光浦新诠、双鱼戏水、李光浦续注，分标〔注·九紫·星案 XX〕等；所喜/所忌与注释本所录原文标〔注本·星案 XX〕）、今人文章汇编《看盘入手》（标〔看盘入手·篇名〕，非古籍）。材料未标明为郑氏原断者，不得称「郑氏云」或古籍原文；引注家须标明注家名，引用《看盘入手》不得称其为古籍。',
     '4. 不作确定性宿命断言：不用「必死、必定、一定、注定」等词预测具体事件或年份；不推算具体死期；不作医疗诊断、法律意见或投资建议。健康只作传统象义提醒并建议及时就医；财务只作传统文化研究参考。',
@@ -905,22 +959,336 @@
     var body = out.concat(chosen.map(function (x) { return x.block; })).join('\n');
     return body.length > maxChars ? body.slice(0, Math.max(0, maxChars - 14)) + '\n……（节略）' : body;
   }
-  function extractKanpanText(doc, terms, maxChars) {
-    var content = String(doc.content || '').replace(/\r/g, '').trim();
-    if (!content || maxChars < 200) return '';
-    function cut(s) {
-      if (s.length <= maxChars) return s;
-      return s.slice(0, Math.max(0, maxChars - 12)).replace(/\s+\S*$/, '') + '\n……（节略）';
+  function kanpanBodyText(doc) {
+    var content = String((doc && doc.content) || '').replace(/\r/g, '').trim();
+    if (!content) return '';
+    return content.split('\n').filter(function (ln) {
+      return !/^#\s+/.test(ln) && !/^来源：/.test(ln) && !/^说明：/.test(ln);
+    }).join('\n').trim();
+  }
+  function splitKanpanSentences(text) {
+    var out = [], start = 0;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if ('。！？；!?;'.indexOf(ch) < 0) continue;
+      var end = i + 1;
+      while (end < text.length && '”’」』）)】'.indexOf(text.charAt(end)) >= 0) end++;
+      out.push(text.slice(start, end));
+      start = end;
+      i = end - 1;
     }
-    if (content.length <= maxChars) return content;
-    var snips = collectDocSnippets(content, content.toLowerCase(), terms, 4);
-    var body = '';
-    if (snips.length) {
-      var joined = snips.join('\n……\n');
-      if (joined.length >= 260) body = joined;
+    if (start < text.length) out.push(text.slice(start));
+    return out;
+  }
+  function splitKanpanLong(s, max) {
+    var out = [];
+    s = String(s || '');
+    while (s.length > max) {
+      var cut = -1;
+      for (var i = max; i >= Math.floor(max * 0.6); i--) {
+        if ('，、：,:'.indexOf(s.charAt(i - 1)) >= 0) { cut = i; break; }
+      }
+      if (cut <= 0) cut = max;
+      out.push(s.slice(0, cut));
+      s = s.slice(cut);
     }
-    if (!body) body = content;
-    return cut(body);
+    if (s.trim()) out.push(s);
+    return out.filter(function (x) { return !!x.trim(); });
+  }
+  function getKanpanChunks(doc) {
+    var id = (doc && doc.id) || '';
+    if (KANPAN_CHUNK_CACHE[id]) return KANPAN_CHUNK_CACHE[id];
+    var body = kanpanBodyText(doc);
+    if (!body) return (KANPAN_CHUNK_CACHE[id] = []);
+    var pars = body.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var chunks = [], cur = '';
+    function flush() {
+      if (cur.trim()) chunks.push({ i: chunks.length, text: cur.trim() });
+      cur = '';
+    }
+    function addUnit(text, newPara) {
+      text = String(text || '');
+      if (!text.trim()) return;
+      var pieces = text.length > KANPAN_CHUNK_MAX ? splitKanpanLong(text, KANPAN_CHUNK_MAX) : [text];
+      pieces.forEach(function (piece, idx) {
+        var sep = cur ? ((idx === 0 && newPara) ? '\n\n' : '') : '';
+        if (cur && cur.length + sep.length + piece.length > KANPAN_CHUNK_MAX) {
+          flush();
+          sep = '';
+        }
+        if (cur) cur += sep + piece;
+        else cur = piece;
+        if (cur.length >= KANPAN_CHUNK_MAX) flush();
+      });
+    }
+    pars.forEach(function (p, pi) {
+      var sents = splitKanpanSentences(p);
+      if (!sents.length) { addUnit(p, pi > 0); return; }
+      sents.forEach(function (s, si) {
+        addUnit(s, pi > 0 && si === 0);
+      });
+    });
+    flush();
+    KANPAN_CHUNK_CACHE[id] = chunks;
+    return chunks;
+  }
+  function kanpanNorm(s) {
+    return String(s || '').toLowerCase().replace(/[\s，。；、：？！“”‘’「」『』（）()《》〈〉【】—…·,.;:?!"'\-]/g, '');
+  }
+  function kanpanDice(a, b) {
+    if (a.length < 20 || b.length < 20) return 0;
+    function grams(s) {
+      var m = {};
+      for (var i = 0; i < s.length - 1; i++) {
+        var g = s.slice(i, i + 2);
+        m[g] = (m[g] || 0) + 1;
+      }
+      return m;
+    }
+    var ga = grams(a), gb = grams(b), inter = 0, na = 0, nb = 0;
+    Object.keys(ga).forEach(function (g) {
+      na += ga[g];
+      if (gb[g]) inter += Math.min(ga[g], gb[g]);
+    });
+    Object.keys(gb).forEach(function (g) { nb += gb[g]; });
+    return (na && nb) ? (2 * inter) / (na + nb) : 0;
+  }
+  function isKanpanNearDup(text, selectedChunks) {
+    var n = kanpanNorm(text);
+    if (!n) return false;
+    for (var i = 0; i < selectedChunks.length; i++) {
+      var o = kanpanNorm(selectedChunks[i].text);
+      if (!o) continue;
+      if (n === o) return true;
+      if (n.length > 60 && o.length > 60) {
+        var short = n.length < o.length ? n : o;
+        var long = n.length < o.length ? o : n;
+        if (long.indexOf(short) >= 0) return true;
+        if (kanpanDice(n, o) > 0.82) return true;
+      }
+    }
+    return false;
+  }
+  function kanpanDocNo(id) {
+    var m = /^kanpan-(\d+)$/.exec(String(id || ''));
+    return m ? parseInt(m[1], 10) : 999;
+  }
+  function scoreKanpanChunk(text, terms, topics) {
+    var lc = String(text || '').toLowerCase();
+    var score = 0, hits = [];
+    (terms || []).forEach(function (t) {
+      if (lc.indexOf(t.t) < 0) return;
+      var cnt = 0, from = 0;
+      while (cnt < 6) {
+        var pos = lc.indexOf(t.t, from);
+        if (pos < 0) break;
+        cnt++;
+        from = pos + t.t.length;
+      }
+      score += t.w * Math.min(cnt, 3);
+      if (hits.indexOf(t.t) < 0) hits.push(t.t);
+    });
+    (topics || []).forEach(function (tp) {
+      tp.kw.forEach(function (k) {
+        var low = String(k).toLowerCase();
+        if (lc.indexOf(low) >= 0) {
+          score += 6;
+          if (hits.indexOf(k) < 0) hits.push(k);
+        }
+      });
+    });
+    return { score: score, hits: hits };
+  }
+  function buildKanpanCollection(analysis, ranked, terms) {
+    S.kbKanpanDocs = [];
+    S.kbKanpanText = '';
+    S.kbKanpanChars = 0;
+    S.kbKanpanTopics = [];
+    var limit = KB_KANPAN_CHAR_LIMIT;
+    var metas = window.KnowledgeDB.docs({ type: '看盘入手' }) || [];
+    var docs = [];
+    metas.forEach(function (m) {
+      if (!/^kanpan-\d+$/.test(m.id) || !m.chars) return;
+      var doc = window.KnowledgeDB.getDoc(m.id);
+      if (!doc || !doc.content) return;
+      docs.push({ id: m.id, title: m.title || doc.title || m.id, content: doc.content });
+    });
+    docs.sort(function (a, b) { return kanpanDocNo(a.id) - kanpanDocNo(b.id); });
+    if (!docs.length) return;
+
+    var hayParts = [String(S.question || '')];
+    (ranked || []).forEach(function (e) {
+      (e.qWords || []).concat(e.rWords || [], e.cWords || []).forEach(function (w) { hayParts.push(w); });
+    });
+    hayParts.push(collectChartSignals(analysis || {}));
+    var hay = hayParts.join(' ').toLowerCase();
+    var activeTopics = [];
+    KANPAN_TOPICS.forEach(function (tp) {
+      var hits = tp.kw.filter(function (k) { return hay.indexOf(String(k).toLowerCase()) >= 0; });
+      if (hits.length) activeTopics.push({ tag: tp.tag, kw: tp.kw, hits: hits });
+    });
+
+    var entries = docs.map(function (d) {
+      var rawChunks = getKanpanChunks(d);
+      var chunks = rawChunks.map(function (c) {
+        var sc = scoreKanpanChunk(c.text, terms, activeTopics);
+        return {
+          docId: d.id, doc: d, i: c.i, text: c.text,
+          score: sc.score, hits: sc.hits
+        };
+      });
+      chunks.sort(function (a, b) { return (b.score - a.score) || (a.i - b.i); });
+      return { doc: d, chunks: chunks };
+    });
+
+    var indexLines = ['【《看盘入手》34 篇全篇索引（仅作定位，不代替原文；引号引文须取自下方原文节录）】'];
+    entries.forEach(function (x) {
+      var ix = KANPAN_INDEX[x.doc.id] || [];
+      var gist = ix[0] || '';
+      var tags = ix[1] || '';
+      if (!gist) {
+        var first = getKanpanChunks(x.doc)[0];
+        gist = first ? clampText(first.text, 46) : '原文见知识库';
+      }
+      indexLines.push('- ' + x.doc.id + '《' + x.doc.title + '》' + (gist ? '：' + gist : '') +
+        (tags ? '〔' + tags + '〕' : ''));
+    });
+    var indexText = indexLines.join('\n');
+    var excerptHeader = '【《看盘入手》原文节录（逐篇覆盖 ' + entries.length + '/' + entries.length +
+      ' 篇；引用标〔看盘入手·篇名〕）】';
+    var excerptBudget = limit - indexText.length - 2 - excerptHeader.length - 1;
+    var chosen = {}, selected = [];
+
+    function buildExcerpts() {
+      var blocks = [], outDocs = [];
+      entries.forEach(function (x) {
+        var cur = chosen[x.doc.id];
+        if (!cur || !cur.chunks.length) return;
+        cur.chunks.sort(function (a, b) { return a.i - b.i; });
+        var body = '〔看盘入手·' + x.doc.title + '〕\n' +
+          cur.chunks.map(function (c) { return c.text; }).join('\n……\n');
+        blocks.push(body);
+        outDocs.push({
+          id: x.doc.id, label: '看盘入手', title: x.doc.title, chars: body.length,
+          why: cur.why.join('；')
+        });
+      });
+      var text = blocks.join('\n\n');
+      return { text: text, chars: text.length, docs: outDocs };
+    }
+    function isSelected(id, idx) {
+      var cur = chosen[id];
+      if (!cur) return false;
+      for (var i = 0; i < cur.chunks.length; i++) if (cur.chunks[i].i === idx) return true;
+      return false;
+    }
+    function tryAdd(entry, chunk, why) {
+      if (isSelected(entry.doc.id, chunk.i)) return false;
+      var cur = chosen[entry.doc.id];
+      var had = !!cur;
+      var prevChunks = had ? cur.chunks.slice() : [];
+      var prevWhy = had ? cur.why.slice() : [];
+      if (!cur) cur = chosen[entry.doc.id] = { chunks: [], why: [] };
+      cur.chunks.push(chunk);
+      if (why && cur.why.indexOf(why) < 0) cur.why.push(why);
+      selected.push(chunk);
+      if (buildExcerpts().text.length > excerptBudget) {
+        cur.chunks = prevChunks;
+        cur.why = prevWhy;
+        selected.pop();
+        if (!had) delete chosen[entry.doc.id];
+        return false;
+      }
+      return true;
+    }
+    function refreshTopics() {
+      S.kbKanpanTopics = activeTopics.map(function (tp) {
+        var covered = selected.some(function (ch) {
+          for (var i = 0; i < tp.kw.length; i++) if (ch.text.indexOf(tp.kw[i]) >= 0) return true;
+          return false;
+        });
+        return { tag: tp.tag, covered: covered, hits: tp.hits.slice(0, 4) };
+      });
+    }
+
+    // 1) 逐篇覆盖：每篇至少一段（优先选命中词最多者，并尽量避开近似重复）。
+    entries.forEach(function (x) {
+      if (!x.chunks.length) return;
+      var pick = null;
+      for (var i = 0; i < x.chunks.length; i++) {
+        if (!isKanpanNearDup(x.chunks[i].text, selected)) { pick = x.chunks[i]; break; }
+      }
+      if (!pick) pick = x.chunks[0];
+      tryAdd(x, pick, '逐篇覆盖');
+    });
+
+    // 2) 主题覆盖：所问/盘面触及的主题至少有一段原文命中。
+    refreshTopics();
+    activeTopics.forEach(function (tp) {
+      var cur = S.kbKanpanTopics.filter(function (t) { return t.tag === tp.tag; })[0];
+      if (cur && cur.covered) return;
+      var cands = [];
+      entries.forEach(function (x) {
+        x.chunks.forEach(function (ch) {
+          if (isSelected(x.doc.id, ch.i)) return;
+          var hit = false;
+          for (var i = 0; i < tp.kw.length; i++) if (ch.text.indexOf(tp.kw[i]) >= 0) { hit = true; break; }
+          if (hit) cands.push({ entry: x, chunk: ch });
+        });
+      });
+      cands.sort(function (a, b) { return (b.chunk.score - a.chunk.score) || (a.chunk.i - b.chunk.i); });
+      for (var i = 0; i < cands.length; i++) {
+        var c = cands[i];
+        if (isKanpanNearDup(c.chunk.text, selected)) continue;
+        if (tryAdd(c.entry, c.chunk, '覆盖主题：' + tp.tag)) break;
+      }
+    });
+    refreshTopics();
+
+    // 3) 核心起手篇 01/02/04/05 优先补足多段。
+    var coreIds = { 'kanpan-01': 1, 'kanpan-02': 1, 'kanpan-04': 1, 'kanpan-05': 1 };
+    var coreEntries = entries.filter(function (x) { return !!coreIds[x.doc.id]; });
+    for (var target = 2; target <= 4; target++) {
+      coreEntries.forEach(function (x) {
+        var cur = chosen[x.doc.id];
+        if (!cur || cur.chunks.length >= target) return;
+        for (var i = 0; i < x.chunks.length; i++) {
+          var ch = x.chunks[i];
+          if (isSelected(x.doc.id, ch.i)) continue;
+          if (isKanpanNearDup(ch.text, selected)) continue;
+          if (tryAdd(x, ch, '核心起手篇')) break;
+        }
+      });
+    }
+
+    // 4) 按相关度补足其余段（每篇最多 4 段，避开近似重复）。
+    var rest = [];
+    entries.forEach(function (x) {
+      x.chunks.forEach(function (ch) {
+        if (!isSelected(x.doc.id, ch.i)) rest.push({ entry: x, chunk: ch });
+      });
+    });
+    rest.sort(function (a, b) {
+      var ab = coreIds[a.chunk.docId] ? 40 : 0;
+      var bb = coreIds[b.chunk.docId] ? 40 : 0;
+      return (b.chunk.score + bb - a.chunk.score - ab) ||
+        (kanpanDocNo(a.chunk.docId) - kanpanDocNo(b.chunk.docId)) ||
+        (a.chunk.i - b.chunk.i);
+    });
+    rest.forEach(function (c) {
+      var cur = chosen[c.chunk.docId];
+      if (cur && cur.chunks.length >= 4) return;
+      if (isKanpanNearDup(c.chunk.text, selected)) return;
+      var hits = c.chunk.hits || [];
+      var why = hits.length ? '命中：' + hits.slice(0, 3).join('、') : '原文补充';
+      tryAdd(c.entry, c.chunk, why);
+    });
+    refreshTopics();
+
+    var excerpts = buildExcerpts();
+    S.kbKanpanText = indexText + '\n\n' + excerptHeader + (excerpts.text ? '\n' + excerpts.text : '');
+    S.kbKanpanChars = S.kbKanpanText.length;
+    S.kbKanpanDocs = excerpts.docs;
   }
   function buildKbDocSelection(analysis, ranked) {
     S.kbDocs = [];
@@ -935,13 +1303,18 @@
     S.kbKanpanDocs = [];
     S.kbKanpanText = '';
     S.kbKanpanChars = 0;
+    S.kbKanpanTopics = [];
     S.kbExtraDocs = [];
     S.kbExtraChars = 0;
     if (!window.KnowledgeDB || !window.KnowledgeDB.docs || !window.KnowledgeDB.getDoc) return;
     buildStarCollection();
     var terms = buildDocSearchTerms(ranked, analysis);
     if (!terms.length) {
-      S.kbExtraChars = S.kbStarChars;
+      buildKanpanCollection(analysis, ranked, []);
+      S.kbKanpanDocs.forEach(function (d) {
+        S.kbExtraDocs.push({ id: d.id, label: d.label, title: d.title, chars: d.chars, why: d.why });
+      });
+      S.kbExtraChars = S.kbStarChars + S.kbKanpanChars;
       return;
     }
     var metas = window.KnowledgeDB.docs({});
@@ -1042,47 +1415,8 @@
     S.kbNoteText = noteChunks.join('\n\n');
     S.kbNoteChars = noteUsed;
 
-    // 《看盘入手》34 篇今人汇编：起手次第核心篇加权，按关键词取摘录。
-    var coreKp = { 'kanpan-01': 90, 'kanpan-02': 72, 'kanpan-04': 66, 'kanpan-05': 60 };
-    var kpScored = [];
-    var kpMeta = window.KnowledgeDB.docs({ type: '看盘入手' }) || [];
-    kpMeta.forEach(function (m) {
-      if (m.id === 'kanpan-index' || !m.chars) return;
-      var doc = window.KnowledgeDB.getDoc(m.id);
-      if (!doc || !doc.content) return;
-      var base = coreKp[m.id] || 0;
-      var st = scoreTextDoc(doc.content, doc.title, terms, base);
-      if (!st.score) return;
-      kpScored.push({ doc: doc, meta: m, score: st.score, hitTerms: st.hitTerms, core: !!base });
-    });
-    kpScored.sort(function (a, b) {
-      return (b.score - a.score) || (a.meta.id < b.meta.id ? -1 : 1);
-    });
-    var pickedKp = kpScored.slice(0, 6);
-    var kpChunks = [], kpUsed = 0;
-    pickedKp.forEach(function (x, idx) {
-      var remain = KB_KANPAN_CHAR_LIMIT - kpUsed;
-      var left = pickedKp.length - idx;
-      if (remain < 360) return;
-      var cap = Math.min(3000, Math.max(900, Math.floor(remain / left)));
-      var head = '〔看盘入手·' + x.doc.title + '〕\n';
-      var text = extractKanpanText(x.doc, terms, Math.max(200, cap - head.length));
-      if (!text) return;
-      var body = head + text;
-      if (kpUsed + body.length > KB_KANPAN_CHAR_LIMIT) {
-        body = body.slice(0, Math.max(0, KB_KANPAN_CHAR_LIMIT - kpUsed - 12)) + '\n……（节略）';
-      }
-      kpChunks.push(body);
-      kpUsed += body.length;
-      var whyKp = x.core
-        ? ('核心起手篇' + (x.hitTerms.length ? '·命中：' + x.hitTerms.slice(0, 3).join('、') : ''))
-        : '命中：' + x.hitTerms.slice(0, 3).join('、');
-      S.kbKanpanDocs.push({
-        id: x.meta.id, label: '看盘入手', title: x.meta.title, chars: body.length, why: whyKp
-      });
-    });
-    S.kbKanpanText = kpChunks.join('\n\n');
-    S.kbKanpanChars = kpUsed;
+    // 《看盘入手》34 篇今人汇编：常驻全篇索引，逐篇至少一段原文，主题覆盖，去重，预算 2 万字。
+    buildKanpanCollection(analysis, ranked, terms);
     S.kbNoteDocs.forEach(function (d) {
       S.kbExtraDocs.push({ id: d.id, label: d.label, title: d.title, chars: d.chars, why: d.why });
     });
@@ -1148,7 +1482,7 @@
   function renderKbCard() {
     var card = $('aiKbCard'), list = $('aiKbList'), cnt = $('aiKbCount');
     if (!card || !list) return;
-    if (!S.kbItems.length && !S.kbDocs.length && !S.kbExtraDocs.length && !S.kbStarChars) {
+    if (!S.kbItems.length && !S.kbDocs.length && !S.kbExtraDocs.length && !S.kbStarChars && !S.kbKanpanChars) {
       card.hidden = true;
       list.innerHTML = '';
       if (cnt) cnt.textContent = '';
@@ -1160,7 +1494,7 @@
       if (S.kbDocs.length) bits.push(S.kbDocs.length + ' 篇摘录 · ' + fmtChars(S.kbDocChars));
       if (S.kbStarChars) bits.push('星案原案 ' + (S.kbStarCount || 0) + ' 案 · ' + fmtChars(S.kbStarChars));
       if (S.kbNoteDocs.length) bits.push('注本 ' + S.kbNoteDocs.length + ' 案 · ' + fmtChars(S.kbNoteChars));
-      if (S.kbKanpanDocs.length) bits.push('看盘入手 ' + S.kbKanpanDocs.length + ' 篇 · ' + fmtChars(S.kbKanpanChars));
+      if (S.kbKanpanDocs.length) bits.push('看盘入手 ' + S.kbKanpanDocs.length + '/34 篇 · 索引+节录 ' + fmtChars(S.kbKanpanChars));
       cnt.textContent = '（' + bits.join(' + ') + '）';
     }
     var html = S.kbItems.map(function (it) {
@@ -1442,8 +1776,16 @@
         }).join('；') + '。';
     }
     if (nKp) {
-      out += ' 《看盘入手》今人文章汇编命中 ' + nKp + ' 篇（' + fmtChars(S.kbKanpanChars) +
-        '，预算 ' + fmtChars(KB_KANPAN_CHAR_LIMIT) + '）：' + S.kbKanpanDocs.map(function (d) {
+      var kpTopics = S.kbKanpanTopics || [];
+      var kpTopicOk = kpTopics.filter(function (t) { return t.covered; }).length;
+      var kpTopicMiss = kpTopics.filter(function (t) { return !t.covered; }).map(function (t) { return t.tag; });
+      var kpTopicTxt = kpTopics.length
+        ? ('；主题覆盖 ' + kpTopicOk + '/' + kpTopics.length + (kpTopicMiss.length ? '（未覆盖：' + kpTopicMiss.join('、') + '）' : ''))
+        : '';
+      out += ' 《看盘入手》今人文章汇编 34 篇全篇索引 + 逐篇原文节选（原文覆盖 ' + nKp + '/34 篇，索引+节录 ' +
+        fmtChars(S.kbKanpanChars) + '，预算 ' + fmtChars(KB_KANPAN_CHAR_LIMIT) +
+        '；核心起手篇 01/02/04/05 优先，按所问/盘面主题覆盖原文段并跳过近似重复' + kpTopicTxt + '）：' +
+        S.kbKanpanDocs.map(function (d) {
           return '《' + d.title + '》（' + (d.why || '起手次第') + '）';
         }).join('；') + '。';
     }
@@ -1495,7 +1837,7 @@
     lines.push('【郑氏星案原案全录（《张果星宗》卷十郑氏 40 案原断 + 杜氏星案；引用标〔星案·郑氏 XX〕或〔星案·杜氏〕，不得与今人注释混同）】');
     lines.push(S.kbStarText || '资料未载：星案全录尚未加载。');
     lines.push('');
-    lines.push('【星案注释与看盘入手检索摘录（注释本：所喜/所忌与注释本所录郑氏原文标〔注本·星案 XX〕；九紫注标〔注·九紫·星案 XX〕；李光浦新诠/续注标〔注·李光浦·星案 XX〕；双鱼戏水标〔注·双鱼戏水·星案 XX〕。《看盘入手》为今人文章汇编，非古籍，标〔看盘入手·篇名〕）】');
+    lines.push('【星案注释与看盘入手检索摘录（注释本：所喜/所忌与注释本所录郑氏原文标〔注本·星案 XX〕；九紫注标〔注·九紫·星案 XX〕；李光浦新诠/续注标〔注·李光浦·星案 XX〕；双鱼戏水标〔注·双鱼戏水·星案 XX〕。《看盘入手》为今人文章汇编，非古籍，标〔看盘入手·篇名〕；文末先列 34 篇全篇索引，仅作定位，引号引文须取自其下原文节录，不得把索引要旨当原文或虚构未节录内容）】');
     lines.push((S.kbNoteText || '（本次无注释本摘录）') + '\n\n' + (S.kbKanpanText || '（本次无《看盘入手》摘录）'));
     lines.push('');
     lines.push('说明：知识库中标 ○/✗ 的细目只表示原始整理资料在该专题有缺口，不等于不能推算；请依据已载原理与完整盘面自行推演并标注〔推演·细目 XX-X〕或〔推演·星案 XX〕，不要动辄写「资料未载」。郑氏原断（〔星案·郑氏 XX〕/〔星案·杜氏〕）、今人注释本（〔注本·星案 XX〕/〔注·九紫·星案 XX〕/〔注·李光浦·星案 XX〕/〔注·双鱼戏水·星案 XX〕）与《看盘入手》今人汇编（〔看盘入手·篇名〕，非古籍）须分清史料层次。');
