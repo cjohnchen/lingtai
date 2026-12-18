@@ -947,9 +947,18 @@ public class ChartEngine {
         m.put("stateCode", state);
         List<String> sts = new ArrayList<>();
         if (status != null) {
-            for (int j = 0; j < statusSeq.length && j < status.length(); j++) {
-                if (status.charAt(j) == statusSeq[j].charAt(0))
-                    sts.add(statusSeq[j]);
+            // birth_sign_status/now_sign_status 在 showData() 中已按「命中的类别顺序」
+            // 压缩成含状态字与 '@' 占位的字符串，不能再按位置对应 statusSeq，
+            // 须逐字识别，否则前面类别缺失时（如本盘无「殿」）会整体错位而漏掉「垣」。
+            for (int j = 0; j < status.length(); j++) {
+                char sc = status.charAt(j);
+                for (int k = 0; k < statusSeq.length; k++) {
+                    if (statusSeq[k].charAt(0) == sc) {
+                        if (!sts.contains(statusSeq[k]))
+                            sts.add(statusSeq[k]);
+                        break;
+                    }
+                }
             }
         }
         m.put("status", sts);

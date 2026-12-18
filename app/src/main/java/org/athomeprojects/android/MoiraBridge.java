@@ -162,7 +162,7 @@ public class MoiraBridge {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("ok", true);
         res.put("app", "星海琼林");
-        res.put("version", "1.12.0");
+        res.put("version", "1.13.0");
         res.put("offline", true);
         return Json.stringify(res);
     }
@@ -347,7 +347,7 @@ public class MoiraBridge {
             conn.setRequestProperty("Authorization", "Bearer " + apiKey);
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             conn.setRequestProperty("Accept", "text/event-stream");
-            conn.setRequestProperty("User-Agent", "XinghaiQionglin/1.12.0 (Android)");
+            conn.setRequestProperty("User-Agent", "XinghaiQionglin/1.13.0 (Android)");
             byte[] bytes = body.getBytes("UTF-8");
             conn.setFixedLengthStreamingMode(bytes.length);
             OutputStream out = conn.getOutputStream();

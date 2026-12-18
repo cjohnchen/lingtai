@@ -1179,7 +1179,7 @@
       }
     },
     {
-      id: 'ming-strong-weak', basis: 'sidereal', aspect: 'ming', kind: 'fact', title: '强宫与弱宫（宫位层）',
+      id: 'ming-strong-weak', basis: 'both', aspect: 'ming', kind: 'fact', title: '强宫与弱宫（宫位层）',
       quotes: [
         q('强宫者谓，命宫、官禄、田宅、妻妾、男女、福德、财帛', '02-4', DOC_ZHANGGUO),
         q('弱宫者谓，兄弟、奴仆、疾厄、相貌、迁移', '02-4', DOC_ZHANGGUO),
@@ -1220,7 +1220,7 @@
       }
     },
     {
-      id: 'ming-strength-layers', basis: 'sidereal', aspect: 'ming', kind: 'fact', title: '星体强弱分层（宫位·星体·虚实·生克）',
+      id: 'ming-strength-layers', basis: 'both', aspect: 'ming', kind: 'fact', title: '星体强弱分层（宫位·星体·虚实·生克）',
       quotes: [
         q('宫主者谓，子丑宫土、寅亥宫木、卯戌宫火、辰酉宫金、巳申宫', '02-4', DOC_ZHANGGUO),
         q('木临寅亥是真垣，精神百倍（木居寅亥）', '02-3', DOC_ZHANGGUO),
@@ -1256,6 +1256,46 @@
             '③生克层——同宫逢生有救为强，受克无援为弱；④神煞化曜——奴宫原带禄马、贵人、长生、帝旺、殿驾、崇勋类吉神者不可以奴仆论。' +
             '本盘十一曜：' + (parts.join('；') || '—') + '。' + extra +
             '注：寅卯月木得时令是月令得时，不是寅卯宫入垣；不可混。'
+        };
+      }
+    },
+    {
+      id: 'ming-ruyuan-shengdian', basis: 'both', aspect: 'ming', kind: 'derived',
+      title: '七政入垣升殿（经宿得强）',
+      quotes: [
+        q('以经宿言之，则升殿入垣为强，失度受制为弱', '02-4', 'kanpan-30', DOC_KANPAN_QIANGRUO),
+        q('木临寅亥是真垣，精神百倍（木居寅亥）', '02-3', DOC_ZHANGGUO),
+        q('凡命中有用之星，不但主星不宜伤克，即用星之本殿本垣，俱不宜有星来克。', '02-4', 'kanpan-29', '七政四余技法篇——《星盘集论》完整版'),
+        q('星辰有退而升殿入垣者，皆谓有情，反作吉论。', '02-4', 'kanpan-29', '七政四余技法篇——《星盘集论》完整版')
+      ],
+      match: function (ctx) {
+        var hits = [];
+        STAR_ORDER.forEach(function (n) {
+          var pr = starStrengthProfile(ctx, n);
+          if (!pr) return;
+          if (!pr.home && !pr.dian) return;
+          var roles = [];
+          if (ctx.lifeDegreeLord === n) roles.push('命度主（用星）');
+          if (ctx.lifeLord === n) roles.push('命宫主');
+          if (n === '月') roles.push('身主');
+          if (ctx.selfDegreeLord === n) roles.push('身度主');
+          if (ctx.tianGuanStarName === n) roles.push('天官');
+          hits.push({ pr: pr, roles: roles });
+        });
+        if (!hits.length) return null;
+        var core = hits.some(function (h) { return h.roles.length > 0; });
+        var rows = hits.map(function (h) {
+          var pr = h.pr;
+          var mark = (pr.home && pr.dian) ? '入垣兼升殿' : (pr.home ? '入垣' : '升殿');
+          return mark + '·' + strengthProfileText(pr, true) +
+            (h.roles.length ? '〔' + h.roles.join('、') + '〕' : '');
+        });
+        return {
+          status: core ? 'match' : 'partial',
+          detail: '本盘七政入垣升殿：' + rows.join('；') +
+            '。按“升殿入垣为强”属经宿得强之象；仍须依强弱分层全项合看（落空、受克无援、得时失令与虚实），不可因入垣而忽略落空受克。' +
+            (core ? '命度主/命宫主/身主/身度主/天官得入垣升殿，为命身用星得强之重点。' :
+              '此盘入垣升殿不属命身主用星，只作旁参。')
         };
       }
     },
