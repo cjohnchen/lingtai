@@ -7,6 +7,13 @@
 
   var STORE_KEY = 'moira-ai-config-v1';
   var LAST_KEY = 'moira-ai-last-v1';
+  var ARCHIVE_KEY = 'moira-ai-archives-v1';
+  var ARCHIVE_MAX = 20;
+  var MAX_DISCUSS_ROUNDS = 10;
+  var STORE_REASON_LIMIT = 40000;
+  var STORE_CHAT_MSG_LIMIT = 15000;
+  var STORE_CHAT_USER_LIMIT = 2000;
+  var STORE_CHAT_TOTAL_LIMIT = 80000;
   var DEFAULT_ENDPOINT = 'https://api.deepseek.com/chat/completions';
   var KB_CHAR_LIMIT = 64000;
   var KB_DOC_CHAR_LIMIT = 16000;
@@ -133,8 +140,19 @@
     resultMeta: '',
     lastError: '',
     lastDuration: 0,
-    lastTs: 0
+    lastTs: 0,
+    chat: [],
+    dQuestion: '',
+    dAnswer: '',
+    dReasoning: '',
+    mode: '',
+    basePrompt: '',
+    archiveId: '',
+    archives: [],
+    review: null
   };
+  var pendingDelId = '';
+  var pendingDelTimer = null;
 
   var SYSTEM_PROMPT = [
     '你是「灵台星海」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）以及今人文章汇编《看盘入手》34 篇全文；《看盘入手》属今人汇编（非古籍），引用与论断须严守史料层次。',
@@ -170,6 +188,17 @@
     '三、限路流年',
     '四、总断与劝诫',
     '每个标题下用中文自然段，必要时分点；原文明载按来源标〔细目 XX-X〕〔星案·郑氏 XX〕〔星案·杜氏〕，注家与今人汇编分别标〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕，据盘推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕。根据盘面信息量充分展开，把关键推演说透，一般约 1200–2500 字，可更长，不设硬性上限；不要为压缩篇幅而略去关键论证。'
+  ].join('\n');
+
+  var DISCUSS_SYSTEM_PROMPT = SYSTEM_PROMPT + '\n\n' + [
+    '五、断课后研讨模式（用户在阅读完上述断课后追问时启用；本节优先于上文的固定四节输出格式）',
+    '1. 你已根据上方【用户】消息中的盘面、离线占断与知识库资料写过断课，并在上一条 assistant 消息中给出断课正文。现在用户就断课内容、依据或延伸问题继续追问。',
+    '2. 直接回应用户追问，沿用同一盘面、同一批知识库证据与已给出的断课结论；不要重复输出整篇断课，也不要机械重列四节，除非用户明确要求重写或展开某节。',
+    '3. 引文与出处规则不变：只能引用上方【用户】消息所附知识库明文；标注〔细目 XX-X〕〔星案·郑氏 XX〕〔星案·杜氏〕〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕〔笔记·标题〕〔原典·标题〕；据盘推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕。不得编造古籍、引文、出处、页码、案号、篇名或人物。',
+    '4. 严格区分史料层次：郑氏原断、今人注释本与《看盘入手》今人文章汇编（非古籍）不得混同；材料未标明为郑氏原断者不得称「郑氏云」或古籍原文。',
+    '5. 不作确定性宿命断言，不推算具体死期，不作医疗诊断、法律意见或投资建议；不照搬古代性别歧视及妻妾、女命、子息等价值判断，论婚姻、六亲、子女须用现代中性、尊重的表达。',
+    '6. 若盘面或资料确有缺项，明确说明缺什么、可据现有资料作何有限推演；不要动辄写「资料未载」，更不得虚构。',
+    '7. 回答简洁清楚，一般约 300–1200 字，可用小标题或分点；问题复杂时可适当加长。继续使用审慎措辞与〔推演·…〕标注。'
   ].join('\n');
 
   // ---------- helpers ----------
@@ -285,11 +314,60 @@
     if (clear) clear.disabled = false;
     updateResultButtons();
   }
+  function chatRoundsOf(chat) {
+    var n = 0;
+    (chat || []).forEach(function (m) { if (m && m.role === 'user') n++; });
+    return n;
+  }
+  function chatRounds() { return chatRoundsOf(S.chat); }
+  function currentData() {
+    if (S.review) {
+      var r = S.review;
+      return {
+        answer: r.answer || '',
+        reasoning: r.reasoning || '',
+        chat: Array.isArray(r.chat) ? r.chat : [],
+        model: r.model || '',
+        question: r.question || '',
+        meta: r.resultMeta || '',
+        ts: r.ts || 0,
+        title: r.title || '',
+        chartBrief: r.chartBrief || '',
+        reviewing: true,
+        record: r
+      };
+    }
+    return {
+      answer: S.answer || '',
+      reasoning: S.reasoning || '',
+      chat: S.chat || [],
+      model: S.model || '',
+      question: S.question || '',
+      meta: S.resultMeta || '',
+      ts: S.lastTs || 0,
+      title: '',
+      chartBrief: '',
+      reviewing: false,
+      record: null
+    };
+  }
   function updateResultButtons() {
-    var has = !!(S.answer || '').trim();
-    var copy = $('aiCopy'), exp = $('aiExport');
+    var d = currentData();
+    var has = !!(d.answer || '').trim();
+    var reviewing = !!S.review;
+    var copy = $('aiCopy'), exp = $('aiExport'), save = $('aiSave'), regen = $('aiRegen'), back = $('aiBackLive');
     if (copy) copy.disabled = !has || S.running;
     if (exp) exp.disabled = !has || S.running;
+    if (save) {
+      save.hidden = reviewing;
+      save.disabled = !!S.running || reviewing || !has;
+      save.textContent = S.archiveId ? '更新存盘' : '存盘';
+    }
+    if (regen) {
+      regen.hidden = reviewing;
+      regen.disabled = !!S.running || reviewing;
+    }
+    if (back) back.hidden = !reviewing;
   }
   function updateRunButton() {
     var run = $('aiRun');
@@ -1472,12 +1550,51 @@
     S.resultMeta = '';
     S.lastError = '';
     S.lastDuration = 0;
+    S.chat = [];
+    S.dQuestion = '';
+    S.dAnswer = '';
+    S.dReasoning = '';
+    S.mode = '';
+    S.basePrompt = '';
+    S.archiveId = '';
+    S.review = null;
     var ans = $('aiAnswer'), think = $('aiThink'), thinkTxt = $('aiThinkText'), meta = $('aiResultMeta');
     if (ans) { ans.innerHTML = ''; ans.className = 'ai-answer'; }
     if (think) think.hidden = true;
     if (thinkTxt) thinkTxt.textContent = '';
     if (meta) meta.textContent = '';
+    var banner = $('aiReviewBanner');
+    if (banner) { banner.hidden = true; banner.textContent = ''; }
     updateResultButtons();
+    renderDiscussView();
+    renderArchives();
+  }
+  function sanitizeChatForStore(chat) {
+    var out = [];
+    (chat || []).forEach(function (m) {
+      if (!m || (m.role !== 'user' && m.role !== 'assistant')) return;
+      var item = { role: m.role, content: String(m.content == null ? '' : m.content), ts: m.ts || 0 };
+      var lim = m.role === 'assistant' ? STORE_CHAT_MSG_LIMIT : STORE_CHAT_USER_LIMIT;
+      if (item.content.length > lim) item.content = item.content.slice(0, lim) + '…（存盘时截断）';
+      if (m.role === 'assistant') {
+        if (m.reasoning) {
+          var rs = String(m.reasoning);
+          item.reasoning = rs.length > STORE_REASON_LIMIT ? rs.slice(0, STORE_REASON_LIMIT) + '…（存盘时截断）' : rs;
+        }
+        if (m.meta) item.meta = String(m.meta);
+        if (m.cancelled) item.cancelled = true;
+        if (m.truncated) item.truncated = true;
+        if (m.error) item.error = String(m.error);
+      }
+      out.push(item);
+    });
+    var total = 0;
+    out.forEach(function (m) { total += m.content.length + (m.reasoning ? m.reasoning.length : 0); });
+    while (total > STORE_CHAT_TOTAL_LIMIT && out.length > 2) {
+      var rm = out.shift();
+      total -= rm.content.length + (rm.reasoning ? rm.reasoning.length : 0);
+    }
+    return out;
   }
   function renderStreaming() {
     S.renderTimer = null;
@@ -1515,16 +1632,34 @@
   }
   function scheduleStreamRender() {
     if (S.renderTimer) return;
-    S.renderTimer = setTimeout(renderStreaming, 60);
+    S.renderTimer = setTimeout(function () {
+      S.renderTimer = null;
+      if (S.mode === 'discuss') renderDiscussStreaming();
+      else renderStreaming();
+    }, 60);
+  }
+  function renderReviewBanner(d) {
+    var b = $('aiReviewBanner');
+    if (!b) return;
+    if (d.reviewing) {
+      b.hidden = false;
+      var rounds = chatRoundsOf(d.chat);
+      b.textContent = '复盘模式（只读）：展示 ' + fmtTime(d.ts) + ' 存盘的案例断课与 ' + rounds +
+        ' 轮研讨记录；点击「返回当前断课」退出复盘。';
+    } else {
+      b.hidden = true;
+      b.textContent = '';
+    }
   }
   function renderFinal() {
     if (S.renderTimer) { clearTimeout(S.renderTimer); S.renderTimer = null; }
-    ensureResultCardVisible(!!(S.answer || S.reasoning || S.lastError) || S.running);
+    var d = currentData();
+    ensureResultCardVisible(d.reviewing || !!(d.answer || d.reasoning || (!d.reviewing && (S.lastError || S.running))));
     var think = $('aiThink'), thinkTxt = $('aiThinkText');
     if (think && thinkTxt) {
-      if (S.reasoning) {
+      if (d.reasoning) {
         think.hidden = false;
-        thinkTxt.textContent = S.reasoning;
+        thinkTxt.textContent = d.reasoning;
       } else {
         think.hidden = true;
       }
@@ -1532,33 +1667,44 @@
     var ans = $('aiAnswer');
     if (ans) {
       ans.className = 'ai-answer rendered';
-      if (S.answer) {
-        ans.innerHTML = mdToHtml(S.answer);
-        if (S.lastError) {
+      if (d.answer) {
+        ans.innerHTML = mdToHtml(d.answer);
+        if (!d.reviewing && S.lastError) {
           var box = document.createElement('div');
           box.className = 'ai-err-box';
           box.textContent = '生成中断：' + S.lastError;
           ans.appendChild(box);
         }
-      } else if (S.lastError) {
+      } else if (!d.reviewing && S.lastError) {
         ans.innerHTML = '<div class="ai-err-box">' + esc(S.lastError) + '</div>';
       } else {
         ans.innerHTML = '<div class="empty-note">（未返回正文）</div>';
       }
     }
     var meta = $('aiResultMeta');
-    if (meta) meta.textContent = S.resultMeta || '';
+    if (meta) {
+      if (d.reviewing) meta.textContent = '复盘 · 存盘于 ' + fmtTime(d.ts) + (d.meta ? ' · ' + d.meta : '');
+      else meta.textContent = S.resultMeta || '';
+    }
+    renderReviewBanner(d);
     updateResultButtons();
+    renderDiscussView();
   }
   function saveLast() {
     if (!S.sig || !S.answer) return;
+    var payload = {
+      sig: S.sig, model: S.model, question: S.question,
+      answer: S.answer, reasoning: S.reasoning,
+      meta: S.resultMeta, ts: S.lastTs || Date.now(),
+      chat: sanitizeChatForStore(S.chat),
+      archiveId: S.archiveId || '',
+      basePrompt: S.basePrompt || ''
+    };
+    try { localStorage.setItem(LAST_KEY, JSON.stringify(payload)); return; } catch (e) { }
     try {
-      localStorage.setItem(LAST_KEY, JSON.stringify({
-        sig: S.sig, model: S.model, question: S.question,
-        answer: S.answer, reasoning: S.reasoning,
-        meta: S.resultMeta, ts: S.lastTs || Date.now()
-      }));
-    } catch (e) { }
+      payload.basePrompt = '';
+      localStorage.setItem(LAST_KEY, JSON.stringify(payload));
+    } catch (e2) { }
   }
   function tryRestoreLast() {
     if (!S.sig) return false;
@@ -1573,9 +1719,15 @@
     S.lastTs = r.ts || 0;
     S.lastError = '';
     S.finishReason = 'restored';
+    S.chat = Array.isArray(r.chat) ? sanitizeChatForStore(r.chat) : [];
+    S.basePrompt = typeof r.basePrompt === 'string' ? r.basePrompt : '';
+    S.archiveId = typeof r.archiveId === 'string' ? r.archiveId : '';
+    S.review = null;
+    S.mode = '';
     ensureResultCardVisible(true);
     renderFinal();
-    setStatus('ok', '已恢复上次断课（' + fmtTime(r.ts) + '）；点击「重新生成」可再问。');
+    renderArchives();
+    setStatus('ok', '已恢复上次断课（' + fmtTime(r.ts) + '）；点击「重新生成」可再问，或继续研讨/存盘复盘。');
     return true;
   }
   function clearSaved() {
@@ -1592,7 +1744,8 @@
     clearResultFields();
     ensureResultCardVisible(false);
     clearSaved();
-    setStatus('', '已清空断课结果。');
+    renderArchives();
+    setStatus('', '已清空断课结果（存盘案例仍保留在复盘区）。');
   }
 
   // ---------- request lifecycle ----------
@@ -1645,6 +1798,7 @@
   }
   function finishRequest(reason) {
     if (!S.running) return;
+    if (S.mode === 'discuss') { finishDiscuss(reason); return; }
     S.running = false;
     clearRequestTimers();
     S.controller = null;
@@ -1657,6 +1811,7 @@
     S.resultMeta = (S.model || '') + ' · 思考 ' + AI_EFFORT + ' · ' + secs + ' 秒 · ' + chars + ' 字' +
       (S.finishReason === 'length' ? ' · 达到 max_tokens 上限' : '');
     S.lastTs = Date.now();
+    S.mode = '';
     setRunningUi(false);
     renderFinal();
     if (S.answer) saveLast();
@@ -1719,6 +1874,8 @@
     S.model = normalizeModel(cfg.model);
     S.question = cfg.question || '';
     S.endpoint = endpoint;
+    S.mode = 'duanke';
+    S.basePrompt = '';
     ensureResultCardVisible(true);
     var ans = $('aiAnswer');
     if (ans) {
@@ -1737,6 +1894,7 @@
       S.analysis = a;
       buildKbSelection(a);
       var user = buildUserPrompt();
+      S.basePrompt = user;
       var bodyObj = {
         model: AI_MODEL,
         messages: [
@@ -1895,8 +2053,13 @@
   // ---------- public callbacks (called by native bridge / transport) ----------
   function onDelta(requestId, kind, text) {
     if (!S.running || requestId !== S.reqId || !text) return;
-    if (kind === 'reasoning') S.reasoning += text;
-    else S.answer += text;
+    if (S.mode === 'discuss') {
+      if (kind === 'reasoning') S.dReasoning += text;
+      else S.dAnswer += text;
+    } else {
+      if (kind === 'reasoning') S.reasoning += text;
+      else S.answer += text;
+    }
     scheduleStreamRender();
   }
   function onDone(requestId, reason) {
@@ -1905,6 +2068,7 @@
   }
   function onError(requestId, message) {
     if (!S.running || requestId !== S.reqId) return;
+    if (S.mode === 'discuss') { discussError(message); return; }
     S.running = false;
     clearRequestTimers();
     S.controller = null;
@@ -1914,9 +2078,474 @@
     S.finishReason = 'error';
     S.lastDuration = Math.max(0, Date.now() - S.startedAt);
     S.resultMeta = (S.model || '') + ' · 生成失败';
+    S.mode = '';
     setRunningUi(false);
     renderFinal();
     setStatus('err', S.lastError);
+  }
+
+  // ---------- discussion ----------
+  function ensureDiscussBase(reqId) {
+    if (S.basePrompt) return Promise.resolve(S.basePrompt);
+    return ensureKB().then(function () {
+      if (!S.running || S.reqId !== reqId) throw new Error('已取消');
+      S.kbReady = true;
+      var a = S.analysis || (window.MoiraInterpret ? window.MoiraInterpret.analyze(S.data, S.charts) : null);
+      if (!a) throw new Error('盘面分析失败');
+      S.analysis = a;
+      buildKbSelection(a);
+      S.basePrompt = buildUserPrompt();
+      return S.basePrompt;
+    });
+  }
+  function buildDiscussMessages(q, basePrompt) {
+    var msgs = [
+      { role: 'system', content: DISCUSS_SYSTEM_PROMPT },
+      { role: 'user', content: basePrompt || S.basePrompt || '' },
+      { role: 'assistant', content: S.answer || '' }
+    ];
+    (S.chat || []).forEach(function (m) {
+      if (!m) return;
+      if (m.role === 'user' || m.role === 'assistant') {
+        msgs.push({ role: m.role, content: String(m.content || '') });
+      }
+    });
+    msgs.push({ role: 'user', content: q });
+    return msgs;
+  }
+  function restoreDiscussDraft(q) {
+    var input = $('aiDiscussInput');
+    if (input && q && !input.value.trim()) input.value = q;
+  }
+  function startDiscuss() {
+    ensureBound();
+    if (S.review) { setStatus('', '复盘模式为只读，请先返回当前断课再研讨。'); return; }
+    if (S.running) { setStatus('busy', 'AI 正在响应，请稍候或先点击「停止」。'); return; }
+    if (!S.answer || !S.answer.trim()) { setStatus('err', '请先生成 AI 断课，再进行研讨。'); return; }
+    if (chatRounds() >= MAX_DISCUSS_ROUNDS) {
+      setStatus('err', '研讨已达 ' + MAX_DISCUSS_ROUNDS + ' 轮上限；可存盘复盘或重新生成断课。');
+      return;
+    }
+    var input = $('aiDiscussInput');
+    var q = input ? String(input.value || '').trim() : '';
+    if (!q) { setStatus('err', '请输入要研讨的问题。'); if (input) input.focus(); return; }
+    if (q.length > 1000) q = q.slice(0, 1000);
+    var cfg = syncConfigFromUi();
+    var key = (cfg.apiKey || '').trim();
+    if (!key) { setStatus('err', '请先填写 DeepSeek API Key。'); var ki = $('aiKey'); if (ki) ki.focus(); return; }
+    var endpoint;
+    try { endpoint = normalizeEndpoint(cfg.endpoint); }
+    catch (e) { setStatus('err', e.message); var ep = $('aiEndpoint'); if (ep) ep.focus(); return; }
+    S.model = normalizeModel(cfg.model);
+    S.endpoint = endpoint;
+    S.mode = 'discuss';
+    S.dQuestion = q;
+    S.dAnswer = '';
+    S.dReasoning = '';
+    S.finishReason = '';
+    S.startedAt = Date.now();
+    S.running = true;
+    S.reqId = makeId();
+    var reqId = S.reqId;
+    if (input) input.value = '';
+    setRunningUi(true);
+    renderDiscussView();
+    renderDiscussStreaming();
+    setStatus('busy', '正在准备研讨上下文…');
+    ensureDiscussBase(reqId).then(function (basePrompt) {
+      if (!S.running || S.reqId !== reqId) return;
+      var bodyObj = {
+        model: AI_MODEL,
+        messages: buildDiscussMessages(q, basePrompt),
+        stream: true,
+        max_tokens: AI_MAX_TOKENS,
+        thinking: { type: 'enabled' },
+        reasoning_effort: AI_EFFORT,
+        temperature: AI_TEMPERATURE
+      };
+      var body = JSON.stringify(bodyObj);
+      setStatus('busy', 'DeepSeek 正在研讨（' + S.model + ' · 思考 ' + AI_EFFORT + '）…');
+      S.timer = setTimeout(function () {
+        if (S.running && S.reqId === reqId) {
+          cancelTransport();
+          onError(reqId, '请求超时（超过 ' + Math.round(REQUEST_TIMEOUT_MS / 1000) + ' 秒）');
+        }
+      }, REQUEST_TIMEOUT_MS);
+      sendRequest(reqId, endpoint, key, body);
+    }).catch(function (e) {
+      if (S.running && S.reqId === reqId) discussError(e && e.message ? e.message : String(e));
+    });
+  }
+  function chatBubbleHtml(m, isPending) {
+    if (!m) return '';
+    if (m.role === 'user') {
+      return '<div class="ai-chat-item user">' +
+        '<div class="ai-chat-role">问</div>' +
+        '<div class="ai-chat-content">' + esc(m.content || '').replace(/\n/g, '<br>') + '</div>' +
+        (m.ts ? '<div class="ai-chat-meta">' + esc(fmtTime(m.ts)) + '</div>' : '') +
+        '</div>';
+    }
+    var think = '';
+    if (m.reasoning || isPending) {
+      think = '<details class="ai-chat-think"' + (isPending ? ' id="aiDiscussPendingThink"' : '') +
+        ((!m.reasoning && isPending) ? ' hidden' : '') + '>' +
+        '<summary>深度思考</summary><pre' + (isPending ? ' id="aiDiscussPendingThinkText"' : '') + '>' +
+        esc(m.reasoning || '') + '</pre></details>';
+    }
+    var bodyInner = isPending
+      ? ((m.content ? esc(m.content) : '<span class="ai-stream-hint">正在思考并回应…</span>') +
+          '<span class="ai-cur" aria-hidden="true"></span>')
+      : mdToHtml(m.content || '');
+    var body = '<div class="ai-answer ' + (isPending ? 'streaming' : 'rendered') + ' ai-chat-body"' +
+      (isPending ? ' id="aiDiscussPendingText"' : '') + '>' + bodyInner + '</div>';
+    var flags = '';
+    if (m.cancelled) flags += '<span class="ai-chat-flag">已停止，内容可能未完</span>';
+    if (m.truncated) flags += '<span class="ai-chat-flag">达到 max_tokens 上限</span>';
+    var errBox = m.error ? '<div class="ai-err-box">研讨中断：' + esc(m.error) + '</div>' : '';
+    var metaText = m.meta || (m.ts ? fmtTime(m.ts) : '');
+    var meta = '<div class="ai-chat-meta"' + (isPending ? ' id="aiDiscussPendingMeta"' : '') + '>' + esc(metaText) + '</div>';
+    return '<div class="ai-chat-item assistant"' + (isPending ? ' id="aiDiscussPending"' : '') + '>' +
+      '<div class="ai-chat-role">答</div>' + think + body + errBox + flags + meta + '</div>';
+  }
+  function buildDiscussListHtml(chat, pending) {
+    if (!chat.length && !pending) {
+      return '<div class="empty-note">尚无研讨。可在下方输入追问（最多 ' + MAX_DISCUSS_ROUNDS + ' 轮），AI 会沿用当前盘面、知识库与已给断课。</div>';
+    }
+    var html = '';
+    chat.forEach(function (m) { html += chatBubbleHtml(m, false); });
+    if (pending) {
+      html += chatBubbleHtml({ role: 'user', content: S.dQuestion || '', ts: S.startedAt }, false);
+      html += chatBubbleHtml({ role: 'assistant', content: S.dAnswer || '', reasoning: S.dReasoning || '', ts: 0, meta: '' }, true);
+    }
+    return html;
+  }
+  function renderDiscussView() {
+    var card = $('aiDiscussCard');
+    if (!card) return;
+    var d = currentData();
+    var reviewing = !!S.review;
+    var list = $('aiDiscussList');
+    var badge = $('aiDiscussBadge');
+    var note = $('aiDiscussNote');
+    var compose = $('aiDiscussCompose');
+    var input = $('aiDiscussInput');
+    var send = $('aiDiscussSend');
+    var stopBtn = $('aiDiscussStop');
+    var hint = $('aiDiscussHint');
+    var chat = reviewing ? d.chat : (S.chat || []);
+    var rounds = chatRoundsOf(chat);
+    var liveHasAnswer = !reviewing && !!(S.answer || '').trim();
+    var pending = !reviewing && S.running && S.mode === 'discuss';
+    var show = reviewing ? (chat.length > 0) : (liveHasAnswer || chat.length > 0 || pending);
+    card.hidden = !show;
+    if (!show) return;
+    if (badge) {
+      badge.textContent = reviewing ? ('复盘 · ' + rounds + ' 轮') : ('研讨 ' + rounds + '/' + MAX_DISCUSS_ROUNDS + ' 轮');
+      badge.className = 'ai-badge' + (!reviewing && rounds >= MAX_DISCUSS_ROUNDS ? ' warn' : '');
+    }
+    if (note) {
+      if (reviewing) {
+        note.textContent = '复盘模式：以下为存档中的断课研讨记录（只读，共 ' + rounds + ' 轮）。';
+      } else if (liveHasAnswer) {
+        note.textContent = '可就本次断课继续追问，AI 会沿用当前盘面、知识库与已给断课；最多 ' +
+          MAX_DISCUSS_ROUNDS + ' 轮，当前已用 ' + rounds + ' 轮。';
+      } else {
+        note.textContent = '';
+      }
+    }
+    if (list) list.innerHTML = buildDiscussListHtml(chat, pending);
+    if (compose) compose.hidden = reviewing;
+    if (input) {
+      input.disabled = reviewing || S.running || rounds >= MAX_DISCUSS_ROUNDS || !liveHasAnswer;
+      if (reviewing) input.value = '';
+    }
+    if (send) send.disabled = reviewing || S.running || rounds >= MAX_DISCUSS_ROUNDS || !liveHasAnswer;
+    if (stopBtn) {
+      stopBtn.hidden = !pending;
+      stopBtn.disabled = !pending;
+    }
+    if (hint) {
+      if (reviewing) hint.textContent = '';
+      else if (rounds >= MAX_DISCUSS_ROUNDS) hint.textContent = '已达 ' + MAX_DISCUSS_ROUNDS + ' 轮上限；可存盘复盘或重新生成断课';
+      else if (pending) hint.textContent = 'AI 正在研讨，可点击「停止」中断';
+      else if (S.running) hint.textContent = 'AI 正在生成断课，请稍候';
+      else hint.textContent = '剩余 ' + (MAX_DISCUSS_ROUNDS - rounds) + ' 轮 · Ctrl+Enter 发送';
+    }
+  }
+  function renderDiscussStreaming() {
+    if (!S.running || S.mode !== 'discuss') return;
+    var pend = $('aiDiscussPending');
+    if (!pend) { renderDiscussView(); pend = $('aiDiscussPending'); }
+    if (!pend) return;
+    var think = $('aiDiscussPendingThink'), thinkTxt = $('aiDiscussPendingThinkText');
+    if (think && thinkTxt) {
+      if (S.dReasoning) {
+        think.hidden = false;
+        thinkTxt.textContent = S.dReasoning;
+      } else {
+        think.hidden = true;
+      }
+    }
+    var txt = $('aiDiscussPendingText');
+    if (txt) {
+      txt.className = 'ai-answer streaming ai-chat-body';
+      if (S.dAnswer) {
+        txt.textContent = S.dAnswer;
+      } else {
+        txt.innerHTML = '<span class="ai-stream-hint">正在思考并回应…</span>';
+      }
+      var cur = document.createElement('span');
+      cur.className = 'ai-cur';
+      cur.setAttribute('aria-hidden', 'true');
+      txt.appendChild(cur);
+    }
+    var elapsed = Math.max(1, Math.round((Date.now() - S.startedAt) / 1000));
+    var pm = $('aiDiscussPendingMeta');
+    if (pm) {
+      pm.textContent = (S.model || '') + ' · 思考 ' + AI_EFFORT + ' · 已生成 ' + S.dAnswer.length + ' 字（' + elapsed + ' 秒）';
+    }
+    setStatus('busy', 'DeepSeek 正在研讨…已生成 ' + S.dAnswer.length + ' 字（' + elapsed + ' 秒）' +
+      (S.dReasoning ? '，思考 ' + S.dReasoning.length + ' 字' : ''));
+  }
+  function finishDiscuss(reason) {
+    if (!S.running) return;
+    S.running = false;
+    clearRequestTimers();
+    S.controller = null;
+    S.transport = '';
+    S.reqId = '';
+    S.finishReason = reason || 'stop';
+    var dur = Math.max(0, Date.now() - S.startedAt);
+    var secs = Math.max(1, Math.round(dur / 1000));
+    var q = S.dQuestion || '';
+    var ans = S.dAnswer || '';
+    var reas = S.dReasoning || '';
+    S.dQuestion = ''; S.dAnswer = ''; S.dReasoning = ''; S.mode = '';
+    var committed = false;
+    if (ans.trim()) {
+      var meta = (S.model || '') + ' · 思考 ' + AI_EFFORT + ' · ' + secs + ' 秒 · ' + ans.length + ' 字' +
+        (S.finishReason === 'cancelled' ? ' · 已停止' : '') +
+        (S.finishReason === 'length' ? ' · 达到 max_tokens 上限' : '');
+      var am = { role: 'assistant', content: ans, ts: Date.now(), meta: meta };
+      if (reas) am.reasoning = reas;
+      if (S.finishReason === 'cancelled') am.cancelled = true;
+      if (S.finishReason === 'length') am.truncated = true;
+      S.chat.push({ role: 'user', content: q, ts: S.startedAt || Date.now() });
+      S.chat.push(am);
+      committed = true;
+    } else if (q) {
+      restoreDiscussDraft(q);
+    }
+    setRunningUi(false);
+    renderDiscussView();
+    updateResultButtons();
+    if (committed) saveLast();
+    if (S.finishReason === 'cancelled') {
+      setStatus('', committed ? ('已停止研讨，保留已生成 ' + ans.length + ' 字。') : '已停止研讨。');
+    } else if (!committed) {
+      setStatus('err', '模型未返回研讨正文，请重试。');
+    } else if (S.finishReason === 'length') {
+      setStatus('ok', '研讨回复达到 max_tokens 上限（可能未完）· 第 ' + chatRounds() + '/' + MAX_DISCUSS_ROUNDS + ' 轮');
+    } else {
+      setStatus('ok', '研讨完成（第 ' + chatRounds() + '/' + MAX_DISCUSS_ROUNDS + ' 轮）· ' +
+        (S.model || '') + ' · ' + secs + ' 秒 · ' + ans.length + ' 字');
+    }
+  }
+  function discussError(message) {
+    if (!S.running) return;
+    S.running = false;
+    clearRequestTimers();
+    S.controller = null;
+    S.transport = '';
+    S.reqId = '';
+    S.finishReason = 'error';
+    var q = S.dQuestion || '';
+    var ans = S.dAnswer || '';
+    var reas = S.dReasoning || '';
+    var msg = friendlyError(message);
+    S.dQuestion = ''; S.dAnswer = ''; S.dReasoning = ''; S.mode = '';
+    var committed = false;
+    if (ans.trim()) {
+      var am = { role: 'assistant', content: ans, ts: Date.now(), meta: (S.model || '') + ' · 研讨中断', error: msg };
+      if (reas) am.reasoning = reas;
+      S.chat.push({ role: 'user', content: q, ts: S.startedAt || Date.now() });
+      S.chat.push(am);
+      committed = true;
+    } else if (q) {
+      restoreDiscussDraft(q);
+    }
+    setRunningUi(false);
+    renderDiscussView();
+    updateResultButtons();
+    if (committed) saveLast();
+    setStatus('err', msg);
+  }
+
+  // ---------- archives ----------
+  function loadArchives() {
+    var list = null;
+    try { list = parseJsonSafe(localStorage.getItem(ARCHIVE_KEY)); } catch (e) { list = null; }
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (r) {
+      return r && typeof r === 'object' && typeof r.id === 'string' && typeof r.answer === 'string';
+    }).slice(0, ARCHIVE_MAX);
+  }
+  function writeArchives(list) {
+    try { localStorage.setItem(ARCHIVE_KEY, JSON.stringify(list)); return true; } catch (e) { return false; }
+  }
+  function buildChartBrief() {
+    var inp = (S.data && S.data.input) || {};
+    var meta = (S.data && S.data.meta) || {};
+    var name = (inp.name || '').trim() || '未填姓名';
+    var dt = [(inp.date || ''), (inp.time || '')].filter(Boolean).join(' ') || '时间未填';
+    var sex = inp.sex === 'female' ? '女' : (inp.sex === 'male' ? '男' : '');
+    var title = name + (sex ? '（' + sex + '）' : '') + ' · ' + dt;
+    var brief = [];
+    var ps = fmtPillars(meta.pillars || []);
+    if (ps) brief.push('四柱 ' + ps);
+    if (meta.zodiac) brief.push(meta.zodiac);
+    if (meta.nowDate) brief.push('流年 ' + meta.nowDate);
+    if (inp.city) brief.push(inp.city);
+    return { title: title, brief: brief.join(' · ') };
+  }
+  function saveArchive() {
+    if (S.review) { setStatus('', '复盘模式为只读。'); return; }
+    if (!S.answer || !S.answer.trim()) { setStatus('err', '暂无断课内容可存盘。'); return; }
+    if (!S.archives) S.archives = loadArchives();
+    var now = Date.now();
+    var brief = buildChartBrief();
+    var idx = -1;
+    if (S.archiveId) {
+      for (var i = 0; i < S.archives.length; i++) {
+        if (S.archives[i] && S.archives[i].id === S.archiveId) { idx = i; break; }
+      }
+    }
+    var old = idx >= 0 ? S.archives[idx] : null;
+    var id = old ? old.id : makeId();
+    var reason = S.reasoning || '';
+    var rec = {
+      id: id,
+      ts: now,
+      createdTs: old && old.createdTs ? old.createdTs : now,
+      sig: S.sig || '',
+      title: (S.data ? brief.title : (old ? old.title : brief.title)),
+      chartBrief: (S.data ? brief.brief : (old ? old.chartBrief : brief.brief)),
+      question: S.question || '',
+      model: S.model || AI_MODEL,
+      answer: S.answer,
+      reasoning: reason.length > STORE_REASON_LIMIT ? reason.slice(0, STORE_REASON_LIMIT) + '…（存盘时截断）' : reason,
+      resultMeta: S.resultMeta || '',
+      chat: sanitizeChatForStore(S.chat),
+      rounds: chatRounds()
+    };
+    var rest = S.archives.filter(function (r) { return r && r.id !== id; });
+    var next = [rec].concat(rest);
+    var trimmed = 0;
+    if (next.length > ARCHIVE_MAX) {
+      trimmed = next.length - ARCHIVE_MAX;
+      next = next.slice(0, ARCHIVE_MAX);
+    }
+    var ok = writeArchives(next);
+    var autoPruned = 0;
+    while (!ok && next.length > 1) {
+      next.pop();
+      autoPruned++;
+      ok = writeArchives(next);
+    }
+    if (!ok) {
+      setStatus('err', '存盘失败：本机存储空间不足，请删除旧存盘后重试。');
+      return;
+    }
+    S.archives = next;
+    S.archiveId = id;
+    renderArchives();
+    updateResultButtons();
+    var note = [old ? '已更新存盘' : '已存盘'];
+    if (rec.chat.length) note.push('含研讨 ' + rec.rounds + ' 轮');
+    if (trimmed) note.push('已移除最早 ' + trimmed + ' 条（最多保留 ' + ARCHIVE_MAX + ' 条）');
+    if (autoPruned) note.push('存储空间不足，已移除最早 ' + autoPruned + ' 条旧存盘以腾出空间');
+    setStatus('ok', note.join('；') + '。可在下方「案例存盘与复盘」中复盘。');
+  }
+  function deleteArchive(id) {
+    var target = null;
+    (S.archives || []).forEach(function (r) { if (r && r.id === id) target = r; });
+    if (!target) return;
+    var next = (S.archives || []).filter(function (r) { return r && r.id !== id; });
+    if (!writeArchives(next)) {
+      setStatus('err', '删除失败：无法写入本机存储。');
+      return;
+    }
+    S.archives = next;
+    if (S.archiveId === id) S.archiveId = '';
+    pendingDelId = '';
+    if (pendingDelTimer) { clearTimeout(pendingDelTimer); pendingDelTimer = null; }
+    var wasReviewing = !!(S.review && S.review.id === id);
+    if (wasReviewing) {
+      S.review = null;
+      renderFinal();
+      setStatus('', '已删除复盘中的存盘记录，已返回当前断课。');
+    } else {
+      setStatus('', '已删除存盘记录。');
+    }
+    renderArchives();
+    updateResultButtons();
+    renderDiscussView();
+  }
+  function openReview(id) {
+    var rec = null;
+    (S.archives || []).forEach(function (r) { if (r && r.id === id) rec = r; });
+    if (!rec) { setStatus('err', '未找到该存盘记录。'); return; }
+    if (S.running) startStop();
+    S.review = rec;
+    ensureResultCardVisible(true);
+    renderFinal();
+    updateResultButtons();
+    renderArchives();
+    var card = $('aiResultCard');
+    if (card && card.scrollIntoView) {
+      try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { card.scrollIntoView(); }
+    }
+    setStatus('', '正在复盘「' + (rec.title || '未命名案例') + '」（只读）；点击「返回当前断课」退出。');
+  }
+  function exitReview() {
+    S.review = null;
+    renderFinal();
+    renderArchives();
+    setStatus('', S.answer ? '已返回当前断课。' : '已退出复盘；当前没有实时断课结果。');
+  }
+  function renderArchives() {
+    var card = $('aiArchiveCard'), list = $('aiArchiveList'), badge = $('aiArchiveCount');
+    if (!card || !list) return;
+    var arr = S.archives || [];
+    if (badge) badge.textContent = arr.length + '/' + ARCHIVE_MAX;
+    if (!arr.length) {
+      list.innerHTML = '<div class="empty-note">尚无存盘案例。生成断课（可附研讨）后点击结果区「存盘」，即可在此复盘。</div>';
+      return;
+    }
+    var html = '';
+    arr.forEach(function (rec) {
+      if (!rec) return;
+      var rounds = rec.rounds != null ? rec.rounds : chatRoundsOf(rec.chat);
+      var isCur = !!(S.archiveId && S.archiveId === rec.id);
+      var isRev = !!(S.review && S.review.id === rec.id);
+      var delConfirm = pendingDelId === rec.id;
+      html += '<div class="ai-archive-item' + (isRev ? ' reviewing' : '') + '" data-id="' + esc(rec.id) + '">' +
+        '<div class="ai-archive-main">' +
+          '<div class="ai-archive-title">' + esc(rec.title || '未命名案例') +
+            (isCur ? '<em class="ai-archive-cur">当前</em>' : '') +
+            (isRev ? '<em class="ai-archive-cur">复盘中</em>' : '') + '</div>' +
+          (rec.chartBrief ? '<div class="ai-archive-brief">' + esc(rec.chartBrief) + '</div>' : '') +
+          '<div class="ai-archive-q">' + (rec.question ? '所问：' + esc(rec.question) : '所问：未限定') + '</div>' +
+          '<div class="ai-archive-meta">存盘 ' + esc(fmtTime(rec.ts)) + ' · 研讨 ' + rounds + ' 轮 · 断课 ' +
+            String(rec.answer || '').length + ' 字' + (rec.model ? ' · ' + esc(rec.model) : '') + '</div>' +
+        '</div>' +
+        '<div class="ai-archive-acts">' +
+          '<button type="button" class="mini" data-act="review">' + (isRev ? '复盘中' : '复盘') + '</button>' +
+          '<button type="button" class="mini ai-archive-del" data-act="del">' + (delConfirm ? '确认删除' : '删除') + '</button>' +
+        '</div>' +
+      '</div>';
+    });
+    list.innerHTML = html;
   }
 
   // ---------- actions ----------
@@ -1945,28 +2574,48 @@
     }
   }
   function exportText() {
-    if (!S.answer) { setStatus('err', '暂无断课内容可导出。'); return; }
+    var d = currentData();
+    if (!d.answer) { setStatus('err', '暂无断课内容可导出。'); return; }
     var lines = [];
-    lines.push('灵台星海 · AI 断课');
-    lines.push('生成时间：' + fmtTime(S.lastTs || Date.now()));
-    lines.push('模型：' + (S.model || '—') + '（thinking enabled，reasoning_effort=' + AI_EFFORT + '）');
-    if (S.question) lines.push('所问：' + S.question);
+    lines.push('灵台星海 · AI 断课' + (d.reviewing ? '（复盘）' : ''));
+    if (d.reviewing) lines.push('复盘存盘时间：' + fmtTime(d.ts));
+    else lines.push('生成时间：' + fmtTime(S.lastTs || Date.now()));
+    lines.push('模型：' + (d.model || '—') + '（thinking enabled，reasoning_effort=' + AI_EFFORT + '）');
+    if (d.question) lines.push('所问：' + d.question);
     var inp = (S.data && S.data.input) || {};
-    lines.push('盘面：' + (inp.date || '—') + ' ' + (inp.time || '—') + ' ' + ((S.data && S.data.meta && S.data.meta.zodiac) || ''));
+    if (d.reviewing && d.chartBrief) lines.push('盘面：' + d.chartBrief);
+    else lines.push('盘面：' + (inp.date || '—') + ' ' + (inp.time || '—') + ' ' + ((S.data && S.data.meta && S.data.meta.zodiac) || ''));
     lines.push('');
     lines.push('【AI 断课】');
-    lines.push(S.answer);
-    if (S.reasoning) {
+    lines.push(d.answer);
+    if (d.reasoning) {
       lines.push('');
       lines.push('【深度思考（模型输出，仅供参考）】');
-      lines.push(S.reasoning);
+      lines.push(d.reasoning);
+    }
+    var chat = d.chat || [];
+    if (chat.length) {
+      lines.push('');
+      lines.push('【与 AI 研讨（' + chatRoundsOf(chat) + ' 轮）】');
+      chat.forEach(function (m) {
+        if (!m) return;
+        if (m.role === 'user') {
+          lines.push('');
+          lines.push('问：' + (m.content || ''));
+        } else if (m.role === 'assistant') {
+          lines.push('答：' + (m.content || ''));
+          if (m.cancelled) lines.push('（已停止，内容可能未完）');
+          if (m.truncated) lines.push('（达到 max_tokens 上限）');
+          if (m.error) lines.push('（研讨中断：' + m.error + '）');
+        }
+      });
     }
     lines.push('');
     lines.push('说明：AI 生成内容可能有误，请以知识库原文与离线占断页为准；仅作传统文化研究参考，不作确定性宿命断言。');
     var text = lines.join('\n');
-    var d = new Date();
-    var name = 'lingtai-ai-duanke-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) +
-      '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + '.txt';
+    var dnow = new Date();
+    var name = 'lingtai-ai-duanke-' + dnow.getFullYear() + pad2(dnow.getMonth() + 1) + pad2(dnow.getDate()) +
+      '-' + pad2(dnow.getHours()) + pad2(dnow.getMinutes()) + '.txt';
     if (BRIDGE && typeof BRIDGE.exportFile === 'function') {
       try {
         var r = parseJsonSafe(BRIDGE.exportFile(name, 'text/plain', text));
@@ -1998,8 +2647,11 @@
     S.bound = true;
     S.config = loadConfig();
     fillConfigUi();
+    S.archives = loadArchives();
     setRunningUi(false);
     updateRunButton();
+    renderArchives();
+    renderDiscussView();
 
     var key = $('aiKey');
     if (key) key.addEventListener('input', function () {
@@ -2042,11 +2694,56 @@
     if (clear) clear.addEventListener('click', clearAllResult);
     var copy = $('aiCopy');
     if (copy) copy.addEventListener('click', function () {
-      if (!S.answer) return;
-      copyText(S.answer, '已复制断课内容（' + S.answer.length + ' 字）');
+      var d = currentData();
+      if (!d.answer) return;
+      copyText(d.answer, (d.reviewing ? '已复制复盘断课内容（' : '已复制断课内容（') + d.answer.length + ' 字）');
     });
     var exp = $('aiExport');
     if (exp) exp.addEventListener('click', exportText);
+    var saveBtn = $('aiSave');
+    if (saveBtn) saveBtn.addEventListener('click', saveArchive);
+    var backBtn = $('aiBackLive');
+    if (backBtn) backBtn.addEventListener('click', exitReview);
+    var discussSend = $('aiDiscussSend');
+    if (discussSend) discussSend.addEventListener('click', startDiscuss);
+    var discussStop = $('aiDiscussStop');
+    if (discussStop) discussStop.addEventListener('click', startStop);
+    var discussInput = $('aiDiscussInput');
+    if (discussInput) discussInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        startDiscuss();
+      }
+    });
+    var archList = $('aiArchiveList');
+    if (archList) archList.addEventListener('click', function (e) {
+      var item = e.target.closest('.ai-archive-item');
+      if (!item) return;
+      var btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      var id = item.getAttribute('data-id');
+      if (!id) return;
+      var act = btn.getAttribute('data-act');
+      if (act === 'review') {
+        if (pendingDelTimer) { clearTimeout(pendingDelTimer); pendingDelTimer = null; }
+        pendingDelId = '';
+        openReview(id);
+      } else if (act === 'del') {
+        if (pendingDelId === id) {
+          deleteArchive(id);
+        } else {
+          pendingDelId = id;
+          if (pendingDelTimer) clearTimeout(pendingDelTimer);
+          pendingDelTimer = setTimeout(function () {
+            pendingDelId = '';
+            pendingDelTimer = null;
+            renderArchives();
+          }, 4000);
+          renderArchives();
+          setStatus('', '再次点击「确认删除」将删除该存盘记录（4 秒内有效）。');
+        }
+      }
+    });
     var kbList = $('aiKbList');
     if (kbList) kbList.addEventListener('click', function (e) {
       var li = e.target.closest('li[data-item],li[data-doc]');
@@ -2092,6 +2789,7 @@
       }
       clearResultFields();
       ensureResultCardVisible(false);
+      renderArchives();
       if (!tryRestoreLast()) {
         setStatus('', (data || charts) ? '盘面已更新；填写 API Key 后点击「生成 AI 断课」。' : '尚未排盘。');
       }
@@ -2109,6 +2807,7 @@
     S.kbRequested = true;
     refreshKb();
     updateRunButton();
+    renderArchives();
     if (!S.running && !S.answer && !S.lastError) {
       var st = $('aiStatus');
       var cur = st ? st.textContent : '';
@@ -2129,6 +2828,8 @@
       ensureKB();
       return { system: SYSTEM_PROMPT, user: buildUserPrompt() };
     },
+    _discussPrompt: DISCUSS_SYSTEM_PROMPT,
+    _maxDiscussRounds: MAX_DISCUSS_ROUNDS,
     _state: S
   };
 
