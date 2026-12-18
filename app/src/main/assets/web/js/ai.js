@@ -10,7 +10,9 @@
   var DEFAULT_ENDPOINT = 'https://api.deepseek.com/chat/completions';
   var KB_CHAR_LIMIT = 28500;
   var REQUEST_TIMEOUT_MS = 210000;
+  var AI_TEMPERATURE = 0.1;
 
+  // 低权重先验：保证基础与常用条目在盘面没有明显偏向时仍会被选入。
   var CORE_KB_IDS = [
     '02-1', '02-2', '02-4', '02-5', '02-7',
     '03-1', '03-3', '03-4',
@@ -19,6 +21,59 @@
     '07-1', '07-2', '07-3', '07-4', '07-5', '07-6', '07-7',
     '02-3', '03-5', '05-3', '05-5', '05-7', '06-2', '06-4'
   ];
+  // 必选基础判据（起手次第、命宫命度身主、天官、填冲守钓、大限与太岁）。
+  var BASE_KB_IDS = ['02-1', '02-5', '03-1', '03-3', '03-4', '05-1', '05-4'];
+
+  // 按细目题名/覆盖范围人工索引的检索词（只做匹配，不新增任何断语）。
+  var KB_TOPICS = {
+    '01-1': ['排盘', '盘制', '星盘构成', '黄道', '恒星'],
+    '01-2': ['十一曜', '十二宫', '二十八宿', '干支', '神煞', '十二长生', '化曜', '纳音'],
+    '01-3': ['阴阳', '五行', '生克', '四时', '昼夜', '旺衰', '力量'],
+    '02-1': ['命度主', '命宫', '宫主', '身主', '身度', '命主', '太极'],
+    '02-2': ['十一曜', '象意', '星体', '五行', '生克'],
+    '02-3': ['气数', '四时'],
+    '02-4': ['十二宫', '宫位', '强宫', '弱宫', '宫主'],
+    '02-5': ['先天心法', '后天心法', '心法'],
+    '02-6': ['八格', '合忌', '格局'],
+    '02-7': ['至宝论', '用星', '命度主', '受克'],
+    '02-8': ['天星化曜', '化曜'],
+    '03-1': ['天官', '化曜', '十神', '文星', '魁星', '正官'],
+    '03-2': ['变五行', '生克'],
+    '03-3': ['填冲守钓', '守冲', '钓', '经络', '贯串', '天官八法'],
+    '03-4': ['叠天官', '叠', '命主化官', '化官', '科甲', '天官'],
+    '03-5': ['财官', '正财', '偏财', '印', '财帛', '官禄'],
+    '04-1': ['虚实', '我他', '动静', '强弱'],
+    '04-2': ['拱夹', '冲刑', '合害', '三合', '六合'],
+    '04-3': ['颠倒五行', '生克', '化曜'],
+    '04-4': ['六亲', '父母', '日月', '田宅', '兄弟'],
+    '04-5': ['天地盘', '盘制'],
+    '04-6': ['旬空', '旬实', '空亡'],
+    '05-1': ['大限', '洞微大限', '限主', '限度', '限宫', '行限', '换限'],
+    '05-2': ['阳九限'],
+    '05-3': ['飞限'],
+    '05-4': ['太岁', '填钓', '内会', '外会', '流星', '流年'],
+    '05-5': ['顶星'],
+    '05-6': ['月限'],
+    '05-7': ['流星', '流年'],
+    '06-1': ['神煞', '象意'],
+    '06-2': ['神煞'],
+    '06-3': ['二十八宿', '宿度', '星宿'],
+    '06-4': ['二十八宿', '宿度', '行限', '行度'],
+    '07-1': ['父母', '原生家庭', '亲子', '日月', '田宅'],
+    '07-2': ['婚姻', '夫妻', '配偶', '妻星', '妻宫', '婚期', '感情', '合盘'],
+    '07-3': ['学业', '学历', '考学', '科甲', '专业', '文星', '魁星'],
+    '07-4': ['财运', '财富', '财帛', '财源', '得财', '投资', '正财', '偏财'],
+    '07-5': ['事业', '贵气', '升职', '转型', '贵人', '官禄', '职元', '爵星', '官品'],
+    '07-6': ['性格', '心性', '行为', '优势', '相貌', '福德'],
+    '07-7': ['健康', '体质', '疾病', '凶灾', '疾厄', '脏腑'],
+    '07-8': ['合盘', '占卜', '婚恋合盘', '商业合作'],
+    '08-1': ['父基', '母道', '父母'],
+    '08-2': ['十一套图说', '图说'],
+    '08-3': ['十一主', '化曜'],
+    '08-4': ['星官', '读象'],
+    '08-5': ['星官', '行限'],
+    '08-6': ['星宿星官', '取象', '命度', '纳音']
+  };
 
   var STATUS_LABEL = {
     match: '条件合', partial: '部分合', derived: '据文义', fact: '盘面核对', none: '未见'
@@ -135,6 +190,9 @@
   function parseJsonSafe(s) {
     try { return JSON.parse(s); } catch (e) { return null; }
   }
+  function normalizeModel(v) {
+    return (v === 'deepseek-reasoner' || v === 'deepseek-flash' || v === 'deepseek-chat') ? v : 'deepseek-chat';
+  }
 
   // ---------- config ----------
   function loadConfig() {
@@ -143,7 +201,7 @@
     try { p = parseJsonSafe(localStorage.getItem(STORE_KEY)); } catch (e) { p = null; }
     if (p && typeof p === 'object') {
       if (typeof p.apiKey === 'string') cfg.apiKey = p.apiKey;
-      if (p.model === 'deepseek-reasoner' || p.model === 'deepseek-chat') cfg.model = p.model;
+      cfg.model = normalizeModel(p.model);
       if (typeof p.question === 'string') cfg.question = p.question;
       if (typeof p.endpoint === 'string') cfg.endpoint = p.endpoint;
     }
@@ -157,7 +215,7 @@
     var key = $('aiKey'), model = $('aiModel'), question = $('aiQuestion'), endpoint = $('aiEndpoint');
     S.config = {
       apiKey: key ? key.value.trim() : '',
-      model: model ? (model.value === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat') : 'deepseek-chat',
+      model: model ? normalizeModel(model.value) : 'deepseek-chat',
       question: question ? question.value.trim() : '',
       endpoint: endpoint ? endpoint.value.trim() : ''
     };
@@ -168,7 +226,7 @@
   function fillConfigUi() {
     if (!S.config) S.config = loadConfig();
     if ($('aiKey')) $('aiKey').value = S.config.apiKey || '';
-    if ($('aiModel')) $('aiModel').value = S.config.model === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat';
+    if ($('aiModel')) $('aiModel').value = normalizeModel(S.config.model);
     if ($('aiQuestion')) $('aiQuestion').value = S.config.question || '';
     if ($('aiEndpoint')) $('aiEndpoint').value = S.config.endpoint || '';
     updateConfigBadge();
@@ -343,29 +401,188 @@
     var s = out.join('\n');
     return s.replace(/\n{3,}/g, '\n\n').trim();
   }
-  function collectKbIds(analysis) {
-    var seen = {}, ordered = [];
-    function add(id) {
-      if (!id || seen[id]) return;
-      seen[id] = true;
-      ordered.push(id);
+  function kbAllItems() {
+    var outline = window.KnowledgeDB && window.KnowledgeDB.outline ? window.KnowledgeDB.outline() : null;
+    var out = [], order = 0;
+    (outline || []).forEach(function (p) {
+      (p.items || []).forEach(function (it) {
+        out.push({ id: it.id, title: it.title, order: order++ });
+      });
+    });
+    return out;
+  }
+  function collectChartSignals(analysis) {
+    var parts = [];
+    function push(v) {
+      if (v == null) return;
+      var s = String(v).trim();
+      if (s) parts.push(s);
     }
-    // 先收录离线占断实际引用的细目，再补核心细目。
-    var cited = [];
-    if (analysis && analysis.aspects) {
-      analysis.aspects.forEach(function (asp) {
-        (asp.rules || []).forEach(function (r) {
-          ((r.rule && r.rule.quotes) || []).forEach(function (q) {
-            if (q && q.item && cited.indexOf(q.item) < 0) cited.push(q.item);
-          });
+    chartModeList(analysis).forEach(function (mode) {
+      var raw = (analysis.charts && analysis.charts[mode]) || {};
+      var ctx = analysis.ctxs && analysis.ctxs[mode];
+      var lim = analysis.limits && analysis.limits[mode];
+      var meta = raw.meta || {};
+      if (!ctx) return;
+      push(ctx.lifeLord); push(ctx.lifeDegreeLord); push(ctx.selfDegreeLord);
+      push(ctx.tianGuanStarName); push(ctx.wenXing); push(ctx.kuiXing);
+      push(ctx.yearGan); push(ctx.dayNight);
+      if (ctx.lifeHouse) { push(ctx.lifeHouse.name); push(ctx.lifeHouse.state); push(ctx.lifeHouse.stage); }
+      if (ctx.selfHouse) { push(ctx.selfHouse.name); push(ctx.selfHouse.state); }
+      var pat = raw.patterns || {};
+      (pat.good || []).concat(pat.bad || []).forEach(push);
+      if ((pat.good && pat.good.length) || (pat.bad && pat.bad.length)) push('格局');
+      var hasShensha = false, hasHuayao = false, hasXiu = false;
+      (ctx.planetList || []).forEach(function (p) {
+        push(p.name);
+        if (p.house) push(p.house.name);
+        push(p.xiu); push(p.state);
+        (p.status || []).forEach(push);
+        if (p.huayao && p.huayao.length) { hasHuayao = true; p.huayao.forEach(push); }
+        if (p.shensha && p.shensha.length) { hasShensha = true; p.shensha.slice(0, 6).forEach(push); }
+        if (p.xiu) hasXiu = true;
+      });
+      (ctx.houseList || []).forEach(function (h) {
+        push(h.name); push(h.state); push(h.stage);
+        if (h.shensha && h.shensha.length) { hasShensha = true; h.shensha.slice(0, 6).forEach(push); }
+        (h.planets || []).forEach(push);
+      });
+      if (hasShensha) push('神煞');
+      if (hasHuayao) push('化曜');
+      if (ctx.tenGods) push('十神');
+      if (hasXiu || (raw.xiu && raw.xiu.length) || (raw.planets && raw.planets.length)) push('二十八宿');
+      push('大限'); push('行限');
+      if (lim) {
+        if (lim.cur) { push(lim.cur.name); push(lim.cur.branch); }
+        push(lim.limitLord); push(lim.limitXiuElem);
+        (lim.limitStars || []).forEach(push);
+        if (lim.taiSui) { push('太岁'); push(lim.taiSui); push(lim.taiRel); push(lim.taiLifeRel); }
+        if (lim.cur && lim.changeFirstYear) push('换限');
+        if (lim.nowStarsInLimit && lim.nowStarsInLimit.length) { push('流星'); lim.nowStarsInLimit.forEach(push); }
+      }
+      var xx = meta.xiaoXian || {}, yx = meta.yueXian || {};
+      if (xx.branch) { push('小限'); push(xx.branch); if (xx.house && xx.house.name) push(xx.house.name); }
+      if (yx.branch) { push('月限'); push(yx.branch); }
+      if (meta.nowDate || raw.hasNow) push('流年');
+    });
+    return parts.join(' ');
+  }
+  function buildKbRanking(analysis) {
+    var entries = {};
+    function entry(id) {
+      if (!entries[id]) entries[id] = {
+        id: id, title: '', order: 999, score: 0,
+        cite: 0, citeTitle: '', citeScore: 0, citeCount: 0,
+        qWords: [], rWords: [], cWords: [], gap: false, base: false, prior: false
+      };
+      return entries[id];
+    }
+    kbAllItems().forEach(function (it) {
+      var e = entry(it.id);
+      e.title = it.title;
+      e.order = it.order;
+    });
+    var ruleSignal = [];
+    var aspectStrong = {};
+    var statusScore = { match: 110, partial: 75, derived: 45, fact: 24 };
+    var kindBonus = { direct: 18, derived: 6, fact: 0 };
+    function addRule(rule, status, title, extraSignal) {
+      if (!rule || !statusScore[status]) return 0;
+      var pts = statusScore[status] + (kindBonus[rule.kind] || 0);
+      var ids = [];
+      (rule.quotes || []).forEach(function (q) {
+        if (q && q.item && ids.indexOf(q.item) < 0) ids.push(q.item);
+      });
+      ids.forEach(function (id) {
+        var e = entry(id);
+        e.score += pts;
+        e.cite += pts;
+        e.citeCount++;
+        if (pts > e.citeScore) { e.citeScore = pts; e.citeTitle = title || rule.title || '规则'; }
+      });
+      if (extraSignal) {
+        if (title) ruleSignal.push(title);
+        if (rule.title && rule.title !== title) ruleSignal.push(rule.title);
+        if (rule.detail) ruleSignal.push(rule.detail);
+      }
+      return pts;
+    }
+    (analysis && analysis.aspects || []).forEach(function (asp) {
+      var def = asp.def || {};
+      var strong = false;
+      (asp.rules || []).forEach(function (r) {
+        var rule = r.rule || {};
+        var st = r.status || '';
+        var strongRule = (st === 'match' || st === 'partial');
+        var signalRule = (st === 'match' || st === 'partial' || st === 'derived');
+        addRule(rule, st, rule.title || '规则', signalRule);
+        if (strongRule) strong = true;
+      });
+      aspectStrong[def.id] = strong;
+      if (strong) {
+        if (def.name) ruleSignal.push(def.name);
+        if (def.sub) ruleSignal.push(def.sub);
+      }
+      var gapRefs = ((asp.gaps || []).join(' ').match(/\d{2}-\d+/g) || []);
+      var askedAspect = !!(S.question && def.name && S.question.indexOf(def.name) >= 0);
+      if (strong || askedAspect) {
+        gapRefs.forEach(function (id) {
+          var e = entry(id);
+          e.score += 32;
+          e.gap = true;
+        });
+      }
+    });
+    if (analysis && analysis.limitRules) {
+      chartModeList(analysis).forEach(function (mode) {
+        (analysis.limitRules[mode] || []).forEach(function (x) {
+          var rule = { kind: x.kind, title: x.title, detail: x.detail, quotes: x.quotes || [] };
+          var signalRule = (x.status === 'match' || x.status === 'partial' || x.status === 'derived');
+          addRule(rule, x.status || 'fact', x.title || '行限规则', signalRule);
         });
       });
     }
-    cited.forEach(add);
-    CORE_KB_IDS.forEach(add);
-    // 引用了但不在核心列表中的，也保留。
-    cited.forEach(add);
-    return ordered;
+    var qText = String(S.question || '').toLowerCase();
+    var ruleText = ruleSignal.join(' ').toLowerCase();
+    var chartText = collectChartSignals(analysis || {}).toLowerCase();
+    Object.keys(KB_TOPICS).forEach(function (id) {
+      var e = entry(id);
+      var topics = KB_TOPICS[id] || [];
+      var qHits = [], rHits = [], cHits = [];
+      topics.forEach(function (kw) {
+        var low = String(kw).toLowerCase();
+        if (!low || low.length < 2) return;
+        if (qText.indexOf(low) >= 0 && qHits.indexOf(kw) < 0) qHits.push(kw);
+        if (ruleText.indexOf(low) >= 0 && rHits.indexOf(kw) < 0) rHits.push(kw);
+        if (chartText.indexOf(low) >= 0 && cHits.indexOf(kw) < 0) cHits.push(kw);
+      });
+      if (qHits.length) { e.score += Math.min(140, qHits.length * 70); e.qWords = qHits; }
+      if (rHits.length) { e.score += Math.min(100, rHits.length * 20); e.rWords = rHits; }
+      if (cHits.length) { e.score += Math.min(70, cHits.length * 9); e.cWords = cHits; }
+    });
+    BASE_KB_IDS.forEach(function (id) {
+      var e = entry(id);
+      e.score += 55;
+      e.base = true;
+    });
+    CORE_KB_IDS.forEach(function (id) {
+      var e = entry(id);
+      e.score += 16;
+      e.prior = true;
+    });
+    return Object.keys(entries).map(function (id) { return entries[id]; })
+      .filter(function (e) { return !!e.title; })
+      .sort(function (a, b) { return (b.score - a.score) || (a.order - b.order); });
+  }
+  function kbReasonOf(e) {
+    var parts = [];
+    if (e.cite) parts.push('触发：' + clampText(e.citeTitle || '规则', 14) + (e.citeCount > 1 ? ' 等' + e.citeCount + '条' : ''));
+    if (e.qWords.length) parts.push('所问：' + e.qWords.slice(0, 2).join('、'));
+    if (e.rWords.length) parts.push('规则词：' + e.rWords.slice(0, 2).join('、'));
+    if (e.cWords.length) parts.push('盘面：' + e.cWords.slice(0, 3).join('、'));
+    if (e.gap) parts.push('资料未载待补');
+    if (!parts.length) parts.push(e.base ? '基础判据' : (e.prior ? '通用参考' : '补充检索'));
+    return parts.slice(0, 3).join('；');
   }
   function buildKbSelection(analysis) {
     if (!window.KnowledgeDB || !window.KnowledgeDB.loaded) {
@@ -374,25 +591,29 @@
       S.kbChars = 0;
       return;
     }
-    var ids = collectKbIds(analysis);
-    var items = [], chunks = [], used = 0;
-    for (var i = 0; i < ids.length; i++) {
-      var id = ids[i];
-      var it = window.KnowledgeDB.getItem(id);
-      if (!it) continue;
+    var ranked = buildKbRanking(analysis);
+    var items = [], chunks = [], used = 0, skipped = [];
+    ranked.forEach(function (e) {
+      var it = window.KnowledgeDB.getItem(e.id);
+      if (!it) return;
       var text = kbItemText(it);
-      if (!text) continue;
-      var header = '〔细目 ' + id + '〕' + it.title;
-      var body = header + '\n' + text;
-      if (used >= KB_CHAR_LIMIT - 240) break;
-      if (used + body.length > KB_CHAR_LIMIT) {
-        var remain = KB_CHAR_LIMIT - used;
-        if (remain < 240) break;
-        body = body.slice(0, remain - 14) + '\n……（节略）';
+      if (!text) return;
+      var body = '〔细目 ' + e.id + '〕' + it.title + '\n' + text;
+      if (used + body.length <= KB_CHAR_LIMIT) {
+        chunks.push(body);
+        used += body.length;
+        items.push({ id: e.id, title: it.title, chars: body.length, why: kbReasonOf(e) });
+      } else {
+        skipped.push({ e: e, it: it, body: body });
       }
-      chunks.push(body);
-      used += body.length;
-      items.push({ id: id, title: it.title, chars: body.length });
+    });
+    if (skipped.length && KB_CHAR_LIMIT - used >= 500) {
+      var sk = skipped[0];
+      var remain = KB_CHAR_LIMIT - used;
+      var cut = sk.body.slice(0, remain - 14) + '\n……（节略）';
+      chunks.push(cut);
+      used += cut.length;
+      items.push({ id: sk.e.id, title: sk.it.title, chars: cut.length, why: kbReasonOf(sk.e) });
     }
     S.kbItems = items;
     S.kbText = chunks.join('\n\n');
@@ -412,7 +633,9 @@
     if (cnt) cnt.textContent = '（' + S.kbItems.length + ' 条 · ' + fmtChars(S.kbChars) + '）';
     list.innerHTML = S.kbItems.map(function (it) {
       return '<li data-item="' + esc(it.id) + '" title="点击查看知识库细目原文">' +
-        '<b>' + esc(it.id) + '</b> ' + esc(it.title) + '<span>' + fmtChars(it.chars) + '</span></li>';
+        '<b>' + esc(it.id) + '</b> ' + esc(it.title) +
+        '<span>' + fmtChars(it.chars) + '</span>' +
+        (it.why ? '<em class="ai-kb-why">' + esc(it.why) + '</em>' : '') + '</li>';
     }).join('');
   }
   function refreshKb() {
@@ -544,6 +767,37 @@
     });
     return out.join('；');
   }
+  function buildLimitOfflineText(analysis) {
+    if (!analysis || !analysis.limitRules) return '';
+    var lines = ['【行限流年（据双盘）】'];
+    var seenRules = {};
+    chartModeList(analysis).forEach(function (mode) {
+      var fs = (analysis.limitFacts && analysis.limitFacts[mode]) || [];
+      var rs = analysis.limitRules[mode] || [];
+      if (!fs.length && !rs.length) return;
+      if (fs.length) {
+        lines.push('盘面·' + CHART_SHORT[mode] + '：' + fs.map(function (f) {
+          return f.k + ' ' + cleanLine(f.v);
+        }).join('；'));
+      }
+      rs.forEach(function (x) {
+        var sig = (x.kind || '') + '|' + (x.status || '') + '|' + (x.title || '');
+        if (seenRules[sig]) return;
+        seenRules[sig] = true;
+        var kindLabel = KIND_LABEL[x.kind] || x.kind || '规则';
+        var stLabel = STATUS_LABEL[x.status] || x.status || '';
+        var st = (x.kind === 'fact' || kindLabel === stLabel) ? '' : '[' + stLabel + ']';
+        lines.push('- [' + kindLabel + ']' + st + ' ' + (x.title || ''));
+        if (x.detail) lines.push('  详情：' + cleanLine(x.detail));
+        var qs = (x.quotes || []).map(function (q) {
+          return '“' + cleanLine(q.t) + '”〔细目 ' + q.item + '〕';
+        });
+        if (qs.length) lines.push('  引文：' + qs.join('；'));
+      });
+      lines.push('');
+    });
+    return lines.length > 1 ? lines.join('\n').trim() : '';
+  }
   function buildOfflineText(analysis) {
     if (!analysis || !analysis.aspects) return '资料未载：离线占断未生成。';
     var c = analysis.counts || {};
@@ -555,6 +809,8 @@
       '取盘：天官/财官/经络贯穿取黄道今宿盘；果老/琴堂取赤道恒星盘；标「双盘对照」者两盘均列。',
       ''
     ];
+    var limitText = buildLimitOfflineText(analysis);
+    if (limitText) lines.push(limitText, '');
     analysis.aspects.forEach(function (asp) {
       var def = asp.def || {};
       lines.push('【' + (def.no || '') + ' ' + (def.name || '') + '】' + (def.sub ? '（' + def.sub + '）' : ''));
@@ -585,6 +841,15 @@
       lines.push('');
     });
     return lines.join('\n').trim();
+  }
+  function kbRetrievalNote() {
+    if (!S.kbItems || !S.kbItems.length) return '';
+    var parts = S.kbItems.map(function (it) {
+      return it.id + '（' + (it.why || '相关') + '）';
+    });
+    return '本次节录共 ' + S.kbItems.length + ' 条、' + fmtChars(S.kbChars) +
+      '；按「离线触发规则 → 用户所问 → 盘面关键词（命主/十神/神煞/宿度/大限流年等）」排序选入（知识库全文 47 细目，非全文）：' +
+      parts.join('；') + '。';
   }
   function buildUserPrompt() {
     var data = S.data || {};
@@ -620,10 +885,13 @@
     lines.push('【离线占断结果（知识库规则自动匹配，供引用；状态为盘面条件吻合度，不等于确定结论）】');
     lines.push(a ? buildOfflineText(a) : '资料未载：离线占断尚未生成。');
     lines.push('');
+    lines.push('【知识库检索依据（按本次盘面与所问命中的相关细目）】');
+    lines.push(kbRetrievalNote() || '资料未载：知识库节录尚未加载。');
+    lines.push('');
     lines.push('【知识库节录（仅可引用以下明文与出处；未附内容不得引用）】');
     lines.push(S.kbText || '资料未载：知识库节录尚未加载。');
     lines.push('');
-    lines.push('请严格按系统指示，依据以上资料写一篇约 700–1200 字的断课，固定四节，具体断语后标〔细目 XX-X〕，未载处写「资料未载」。');
+    lines.push('请严格按系统指示，依据以上资料写一篇约 700–1200 字的断课，固定四节，具体断语后标〔细目 XX-X〕，未载处写「资料未载」；优先采用【知识库检索依据】所列与本次盘面线索直接相关的判据，不必把所附细目全部写入正文。');
     return lines.join('\n');
   }
 
@@ -893,7 +1161,7 @@
     if (S.finishReason === 'cancelled') {
       setStatus('', S.answer ? ('已停止，保留已生成 ' + chars + ' 字。') : '已停止。');
     } else if (!S.answer) {
-      S.lastError = S.reasoning ? '模型仅返回思考内容，未返回正文，请重试或换用 deepseek-chat。' : '模型未返回正文，请重试。';
+      S.lastError = S.reasoning ? '模型仅返回思考内容，未返回正文，请重试或换用 deepseek-flash / deepseek-chat。' : '模型未返回正文，请重试。';
       renderFinal();
       setStatus('err', S.lastError);
     } else if (S.finishReason === 'length') {
@@ -930,7 +1198,7 @@
       S.running = false;
       clearRequestTimers();
     }
-    S.model = cfg.model === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat';
+    S.model = normalizeModel(cfg.model);
     S.question = cfg.question || '';
     S.endpoint = endpoint;
     S.answer = '';
@@ -946,7 +1214,7 @@
     clearResultFields();
     // clearResultFields 会重置部分字段，重新写入本次信息
     S.startedAt = Date.now();
-    S.model = cfg.model === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat';
+    S.model = normalizeModel(cfg.model);
     S.question = cfg.question || '';
     S.endpoint = endpoint;
     ensureResultCardVisible(true);
@@ -976,7 +1244,7 @@
         stream: true,
         max_tokens: 2400
       };
-      if (S.model !== 'deepseek-reasoner') bodyObj.temperature = 0.7;
+      if (S.model !== 'deepseek-reasoner') bodyObj.temperature = AI_TEMPERATURE;
       var body = JSON.stringify(bodyObj);
       setStatus('busy', '正在请求 DeepSeek（' + S.model + '）…');
       if (meta) meta.textContent = S.model + ' · 连接中…';
@@ -1247,14 +1515,14 @@
       if (!el) return;
       el.addEventListener('input', function () {
         if (!S.config) S.config = loadConfig();
-        if (id === 'aiModel') S.config.model = el.value === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat';
+        if (id === 'aiModel') S.config.model = normalizeModel(el.value);
         else if (id === 'aiQuestion') S.config.question = el.value.trim();
         else if (id === 'aiEndpoint') S.config.endpoint = el.value.trim();
         saveConfig();
       });
       el.addEventListener('change', function () {
         if (!S.config) S.config = loadConfig();
-        if (id === 'aiModel') S.config.model = el.value === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat';
+        if (id === 'aiModel') S.config.model = normalizeModel(el.value);
         else if (id === 'aiQuestion') S.config.question = el.value.trim();
         else if (id === 'aiEndpoint') S.config.endpoint = el.value.trim();
         saveConfig();

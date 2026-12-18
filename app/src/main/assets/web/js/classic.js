@@ -119,8 +119,9 @@
 
   function render(svg, data, opts) {
     opts = opts || {};
+    var showNowOuter = !!(opts.showNow && data && data.nowPlanets && data.nowPlanets.length);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    svg.setAttribute('viewBox', '0 0 1000 1000');
+    svg.setAttribute('viewBox', showNowOuter ? '-92 -92 1184 1184' : '0 0 1000 1000');
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', '七政四余传统星盘');
 
@@ -412,6 +413,62 @@
         (p.house ? ' · ' + p.house + '宫' : '') +
         ' · 黄经 ' + p.lon.toFixed(2) + '°');
     });
+
+    // ===== 流年星（星盘外侧，按实际黄经方位落点；邻近角度分层避让） =====
+    if (showNowOuter) {
+      var gNow = mk('g', { 'class': 'mc-now' }, svg);
+      var nowCol = C.blue;
+      var outerR = 497;
+      var dotR = outerR + 12;
+      var nowItems = data.nowPlanets.map(function (p) {
+        var b = ((bearing(p.lon) % 360) + 360) % 360;
+        return { p: p, b: b };
+      }).sort(function (a, b) { return a.b - b.b; });
+      var taken = [];
+      var MIN_GAP = 10.5;
+      nowItems.forEach(function (it) {
+        var tier = 0;
+        for (; tier < 3; tier++) {
+          var ok = true;
+          for (var k = 0; k < taken.length; k++) {
+            if (taken[k].tier !== tier) continue;
+            var d = Math.abs(taken[k].b - it.b);
+            if (d > 180) d = 360 - d;
+            if (d < MIN_GAP) { ok = false; break; }
+          }
+          if (ok) break;
+        }
+        if (tier > 2) tier = 2;
+        taken.push({ b: it.b, tier: tier });
+        var p = it.p;
+        var g = mk('g', { 'class': 'mc-now-item' }, gNow);
+        var dp = polar(dotR, it.b);
+        var ringP = polar(outerR - 1, it.b);
+        mk('line', {
+          x1: ringP[0].toFixed(1), y1: ringP[1].toFixed(1),
+          x2: dp[0].toFixed(1), y2: dp[1].toFixed(1),
+          stroke: nowCol, 'stroke-opacity': '.7', 'stroke-width': 1.6
+        }, g);
+        mk('circle', {
+          cx: dp[0].toFixed(1), cy: dp[1].toFixed(1), r: 4.6,
+          fill: C.halo, stroke: nowCol, 'stroke-width': 2.2
+        }, g);
+        var lr = outerR + 30 + tier * 18;
+        var lp = polar(lr, it.b);
+        txt(g, lp[0], lp[1], p.name, {
+          fill: nowCol,
+          'font-size': 26,
+          'font-weight': '700',
+          stroke: C.halo,
+          'stroke-width': 4,
+          'stroke-linejoin': 'round',
+          'paint-order': 'stroke',
+          'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif",
+          'class': 'mc-now-label'
+        });
+        title(g, '流年' + p.name + ' · 黄经 ' + p.lon.toFixed(2) + '°');
+      });
+    }
 
     // ===== 中心信息格 =====
     var gc = mk('g', { 'class': 'mc-center' }, svg);

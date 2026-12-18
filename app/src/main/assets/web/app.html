@@ -39,6 +39,7 @@
         <span><i class="lg-dot"></i>七政</span>
         <span><i class="lg-ring"></i>四余</span>
         <span><i class="lg-life"></i>命度 / 身度</span>
+        <span id="lgNow" style="display:none"><i class="lg-now"></i>流年星（外圈）</span>
         <span class="lg-hint">点击星曜可高亮</span>
       </div>
     </main>
@@ -233,6 +234,7 @@
             <label class="ai-field"><span>模型</span>
               <select id="aiModel" class="in">
                 <option value="deepseek-chat">deepseek-chat（通用）</option>
+                <option value="deepseek-flash">deepseek-flash（Flash）</option>
                 <option value="deepseek-reasoner">deepseek-reasoner（深度思考）</option>
               </select>
             </label>
@@ -245,7 +247,7 @@
             <label class="ai-field"><span>API 地址</span>
               <input type="text" id="aiEndpoint" class="in" placeholder="https://api.deepseek.com/chat/completions" autocomplete="off" spellcheck="false">
             </label>
-            <p class="card-note">默认官方接口 https://api.deepseek.com/chat/completions；如只填服务根地址会自动补 /chat/completions。仅允许 https。</p>
+            <p class="card-note">默认官方接口 https://api.deepseek.com/chat/completions；如只填服务根地址会自动补 /chat/completions。仅允许 https。采样温度 0.1（deepseek-reasoner 不接受 temperature，会自动省略）。</p>
           </details>
           <div class="ai-actions">
             <button type="button" id="aiRun" class="tool tool-accent">生成 AI 断课</button>
@@ -300,7 +302,8 @@
           <p class="card-note">按《课程纲要》八部分 47 条细目组织：纲要、纲目详解、学习笔记、术语与原文典籍，全部内嵌离线可查。</p>
           <div class="db-search-row">
             <input type="search" id="dbQuery" class="in db-query" placeholder="全文检索：如 洞微大限 / 飞限 / 天官 / 星学大成" autocomplete="off">
-            <button class="mini" id="dbClear" title="清空">清空</button>
+            <button type="button" class="mini db-search-btn" id="dbSearch" title="搜索">搜索</button>
+            <button type="button" class="mini" id="dbClear" title="清空">清空</button>
           </div>
           <div class="db-filter-row">
             <div class="seg seg-sm db-type-seg" id="dbType">

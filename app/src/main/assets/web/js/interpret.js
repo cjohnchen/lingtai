@@ -1619,6 +1619,7 @@
     if (!ctxTRaw && !ctxSRaw) {
       return {
         ctx: null, limit: null, ctxs: null, limits: null, charts: null, dualComplete: false, aspects: [],
+        limitFacts: null, limitRules: null,
         counts: { direct: 0, derived: 0, fact: 0, match: 0, partial: 0, gaps: 0, rules: 0, basisT: 0, basisS: 0, basisBoth: 0 }
       };
     }
@@ -1704,7 +1705,15 @@
     return {
       ctx: primary, limit: primaryLimit, ctxs: ctxs, limits: limits,
       charts: rawByChart, dualComplete: dualComplete,
-      aspects: aspects, counts: counts
+      aspects: aspects, counts: counts,
+      limitFacts: {
+        tropical: limitFactsFor(limits.tropical),
+        sidereal: limitFactsFor(limits.sidereal)
+      },
+      limitRules: {
+        tropical: limitRulesFor(limits.tropical).concat(limitStaticRules()),
+        sidereal: limitRulesFor(limits.sidereal).concat(limitStaticRules())
+      }
     };
   }
 

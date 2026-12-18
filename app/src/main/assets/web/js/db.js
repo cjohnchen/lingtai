@@ -687,8 +687,8 @@
   // ---------- events / API ----------
   function bindUi() {
     var query = $('dbQuery');
+    var timer = null;
     if (query) {
-      var timer = null;
       query.addEventListener('input', function () {
         clearTimeout(timer);
         timer = setTimeout(doSearch, 180);
@@ -697,8 +697,15 @@
         if (e.key === 'Enter') { clearTimeout(timer); doSearch(); }
       });
     }
+    var searchBtn = $('dbSearch');
+    if (searchBtn) searchBtn.addEventListener('click', function () {
+      clearTimeout(timer);
+      doSearch();
+      if (query) query.focus();
+    });
     var clr = $('dbClear');
     if (clr) clr.addEventListener('click', function () {
+      clearTimeout(timer);
       if (query) query.value = '';
       S.query = '';
       doSearch();

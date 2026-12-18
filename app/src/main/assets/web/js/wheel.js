@@ -111,8 +111,9 @@
     var uid = 'mw' + (++seq);
     var doc = svg.ownerDocument;
 
+    var showNowOuter = !!(opts.showNow && data && data.nowPlanets && data.nowPlanets.length);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    svg.setAttribute('viewBox', '0 0 1000 1000');
+    svg.setAttribute('viewBox', showNowOuter ? '-92 -92 1184 1184' : '0 0 1000 1000');
     svg.setAttribute('role', 'img');
     if (!svg.getAttribute('aria-label')) svg.setAttribute('aria-label', '七政四余星盘');
 
@@ -374,14 +375,58 @@
       }
     });
 
-    // 流年行星（内层小点）
-    if (opts.showNow && data && data.nowPlanets && data.nowPlanets.length) {
-      var gNow = mk('g', { 'class': 'mw-now' }, gInner);
-      data.nowPlanets.forEach(function (p) {
-        var t = bearing(p.lon);
-        var pt = ellipsePoint(152, 92, -24, t);
-        var g = mk('g', null, gNow);
-        mk('circle', { cx: pt[0].toFixed(1), cy: pt[1].toFixed(1), r: 3.2, fill: C.four, 'fill-opacity': '.85' }, g);
+    // 流年行星（置于星盘外侧，按实际黄经方位落点；邻近角度分层避让）
+    if (showNowOuter) {
+      var gNow = mk('g', { 'class': 'mw-now' }, svg);
+      var nowCol = theme === 'dark' ? '#7ea7d8' : '#35659b';
+      var outerR = 475;
+      var dotR = outerR + 12;
+      var items = data.nowPlanets.map(function (p) {
+        var b = ((bearing(p.lon) % 360) + 360) % 360;
+        return { p: p, b: b };
+      }).sort(function (a, b) { return a.b - b.b; });
+      var taken = [];
+      var MIN_GAP = 10.5;
+      items.forEach(function (it) {
+        var tier = 0;
+        for (; tier < 3; tier++) {
+          var ok = true;
+          for (var k = 0; k < taken.length; k++) {
+            if (taken[k].tier !== tier) continue;
+            var d = Math.abs(taken[k].b - it.b);
+            if (d > 180) d = 360 - d;
+            if (d < MIN_GAP) { ok = false; break; }
+          }
+          if (ok) break;
+        }
+        if (tier > 2) tier = 2;
+        taken.push({ b: it.b, tier: tier });
+        var p = it.p;
+        var g = mk('g', { 'class': 'mw-now-item' }, gNow);
+        var dp = polar(dotR, it.b);
+        var ringP = polar(outerR - 1, it.b);
+        mk('line', {
+          x1: ringP[0].toFixed(1), y1: ringP[1].toFixed(1),
+          x2: dp[0].toFixed(1), y2: dp[1].toFixed(1),
+          stroke: nowCol, 'stroke-opacity': '.65', 'stroke-width': 1.5
+        }, g);
+        mk('circle', {
+          cx: dp[0].toFixed(1), cy: dp[1].toFixed(1), r: 4.4,
+          fill: C.halo, stroke: nowCol, 'stroke-width': 2
+        }, g);
+        var lr = outerR + 30 + tier * 18;
+        var lp = polar(lr, it.b);
+        txt(g, lp[0], lp[1], p.name, {
+          fill: nowCol,
+          'font-size': 25,
+          'font-weight': '700',
+          stroke: C.halo,
+          'stroke-width': 4,
+          'stroke-linejoin': 'round',
+          'paint-order': 'stroke',
+          'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif",
+          'class': 'mw-now-label'
+        });
         title(g, '流年' + p.name + ' · 黄经 ' + p.lon.toFixed(2) + '°');
       });
     }

@@ -331,13 +331,16 @@
   // ---------- 渲染 ----------
   function renderWheel() {
     if (!state.data) return;
+    var showNow = !!(state.params.useNow && state.data.hasNow);
     var opts = {
       theme: 'dark',
       highlight: state.highlight,
-      showNow: !!(state.params.useNow && state.data.hasNow),
+      showNow: showNow,
       showHouses: true,
       onPlanetClick: function (key) { toggleHighlight(key); }
     };
+    var lgNow = $('lgNow');
+    if (lgNow) lgNow.style.display = showNow ? '' : 'none';
     if (state.wheelMode === 'classic' && window.MoiraClassicWheel) {
       window.MoiraClassicWheel.render($('chart'), state.data, opts);
     } else {
