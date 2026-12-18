@@ -104,6 +104,97 @@
       ' A' + rx + ' ' + ry + ' ' + rotDeg + ' 1 1 ' + (cx - rx) + ' ' + cy + ' Z';
   }
 
+  // 宿度字符串（如「07亢金18'52」）→ 度°分′秒″
+  function parseDegStr(s) {
+    var m = /^(\d+)\s*([\u4e00-\u9fff])([木金土日月火水])(?:(\d+)['\u2032]?(\d+)?)?/.exec(String(s == null ? '' : s).trim());
+    if (!m) return null;
+    return {
+      name: m[2], elem: m[3], deg: parseInt(m[1], 10),
+      min: m[4] ? parseInt(m[4], 10) : 0,
+      sec: m[5] != null ? parseInt(m[5], 10) : 0
+    };
+  }
+  function fmtXiuFull(s, numOnly) {
+    if (!s) return '';
+    var d = parseDegStr(s);
+    if (!d) return String(s).replace(/^\d+/, '').trim();
+    function p2(n) { return n < 10 ? '0' + n : '' + n; }
+    var out = d.deg + '\u00b0' + p2(d.min) + '\u2032' + p2(d.sec) + '\u2033';
+    return numOnly ? out : (d.name + d.elem + ' ' + out);
+  }
+  var _mwCanvas = null;
+  function measureText(s, fs) {
+    var str = String(s == null ? '' : s);
+    if (!_mwCanvas) {
+      try { _mwCanvas = document.createElement('canvas'); } catch (e) { _mwCanvas = null; }
+    }
+    var ctx = _mwCanvas && _mwCanvas.getContext ? _mwCanvas.getContext('2d') : null;
+    if (!ctx) return str.length * fs * 0.62;
+    ctx.font = '600 ' + fs + 'px "Noto Serif CJK SC","Songti SC","STSong","SimSun",serif';
+    return ctx.measureText(str).width;
+  }
+  function rectHit(a, b, pad) {
+    return !(a.x2 + pad < b.x1 || b.x2 + pad < a.x1 || a.y2 + pad < b.y1 || b.y2 + pad < a.y1);
+  }
+  function modernRectOk(b) {
+    var pts = [[b.x1, b.y1], [b.x2, b.y1], [b.x1, b.y2], [b.x2, b.y2]];
+    for (var i = 0; i < pts.length; i++) {
+      if (Math.hypot(pts[i][0] - 500, pts[i][1] - 500) > 340) return false;
+    }
+    var cx = Math.max(b.x1, Math.min(500, b.x2));
+    var cy = Math.max(b.y1, Math.min(500, b.y2));
+    if (Math.hypot(cx - 500, cy - 500) < 78) return false;
+    return true;
+  }
+  function layoutModernLabels(items, restarts, dists) {
+    var das = [0, 12, -12, 24, -24, 36, -36, 48, -48, 60, -60, 75, -75, 90, -90, 110, -110, 130, -130, 150, -150, 180];
+    var seed = 20261218;
+    function rnd() { seed = (seed * 1664525 + 1013904223) & 0x7fffffff; return seed / 0x7fffffff; }
+    function shuffle(arr) {
+      for (var i = arr.length - 1; i > 0; i--) {
+        var j = Math.floor(rnd() * (i + 1));
+        var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+      }
+      return arr;
+    }
+    for (var att = 0; att < restarts; att++) {
+      var order = items.slice();
+      if (att === 0) order.sort(function (a, b) { return a.deg - b.deg; });
+      else if (att === 1) order.sort(function (a, b) { return b.deg - a.deg; });
+      else shuffle(order);
+      var placedBoxes = [];
+      var ok = true;
+      for (var i = 0; i < order.length; i++) {
+        var it = order[i];
+        var ux = it.pt[0] - 500, uy = it.pt[1] - 500;
+        var ul = Math.sqrt(ux * ux + uy * uy) || 1;
+        ux /= ul; uy /= ul;
+        var best = null;
+        for (var di = 0; di < dists.length; di++) {
+          for (var ai = 0; ai < das.length; ai++) {
+            var ar = rad(das[ai]), ca = Math.cos(ar), sa = Math.sin(ar);
+            var vx = ux * ca - uy * sa, vy = ux * sa + uy * ca;
+            var px = it.pt[0] + vx * dists[di], py = it.pt[1] + vy * dists[di];
+            var b = { x1: px - it.w / 2, x2: px + it.w / 2, y1: py - it.h / 2, y2: py + it.h / 2 };
+            if (!modernRectOk(b)) continue;
+            var hit = false;
+            for (var j = 0; j < placedBoxes.length; j++) {
+              if (rectHit(placedBoxes[j], b, 3)) { hit = true; break; }
+            }
+            if (hit) continue;
+            var cost = dists[di] + Math.abs(das[ai]) * 1.4;
+            if (!best || cost < best.cost) best = { x: px, y: py, box: b, cost: cost };
+          }
+        }
+        if (!best) { ok = false; break; }
+        it.pick = best;
+        placedBoxes.push(best.box);
+      }
+      if (ok) return true;
+    }
+    return false;
+  }
+
   function render(svg, data, opts) {
     opts = opts || {};
     var theme = opts.theme === 'light' ? 'light' : 'dark';
@@ -289,6 +380,7 @@
       drawLifePoint(meta.self, '身', C.accent);
 
     // 行星
+    var gPlanetLines = mk('g', { 'class': 'mw-plines' }, gInner);
     var gPlanets = mk('g', { 'class': 'mw-planets' }, gInner);
     var planets = (data && data.planets) || [];
     var placed = []; // {orbit, deg, pt, name}
@@ -326,40 +418,80 @@
       if (opts.onPlanetClick) {
         g.addEventListener('click', function () { opts.onPlanetClick(p.key); });
       }
-      title(g, p.name + ' · ' + p.palace + ' · ' + p.xiu +
+      title(g, p.name + ' · ' + fmtXiuFull(p.palace) + ' · ' + fmtXiuFull(p.xiu) +
         (p.status && p.status.length ? ' · ' + p.status.join('') : '') +
         ' · 黄经 ' + p.lon.toFixed(2) + '°' + (p.house ? ' · ' + p.house + '宫' : ''));
     });
 
-    // 行星标签（按方位角排序，近邻错层）
-    placed.sort(function (a, b) { return a.deg - b.deg; });
-    var lastDeg = [-999, -999], tier = [0, 0];
+    // 行星标签：星名 + 宿度（碰撞避让，确定性布局）
+    var NEAR_D = [30, 42, 54, 66, 78, 90, 102, 114, 126];
+    var FAR_D = [30, 42, 54, 66, 78, 90, 102, 114, 126, 150, 175, 200, 230, 260, 290];
+    function tryModernStage(fullTxt, degMain, degOther, restarts, dists) {
+      placed.forEach(function (it) {
+        var sel = opts.highlight === it.p.key;
+        it.sel = sel;
+        it.nameFs = sel ? 31 : 27;
+        it.degFs = it.outer ? degMain : degOther;
+        it.nameH = it.nameFs + 2;
+        it.degTxt = fullTxt ? fmtXiuFull(it.p.xiu, false) : fmtXiuFull(it.p.xiu, true);
+        it.degH = it.degTxt ? Math.round(it.degFs * 1.18) : 0;
+        it.w = Math.max(measureText(it.p.name, it.nameFs), measureText(it.degTxt, it.degFs)) + 12;
+        it.h = it.nameH + (it.degTxt ? it.degH + 2 : 0) + 4;
+        delete it.pick;
+      });
+      return layoutModernLabels(placed, restarts, dists);
+    }
+    var laidOut = tryModernStage(true, 16, 15, 24, NEAR_D);
+    if (!laidOut) laidOut = tryModernStage(false, 16, 15, 30, NEAR_D);
+    if (!laidOut) laidOut = tryModernStage(false, 14, 13, 36, NEAR_D);
+    if (!laidOut) laidOut = tryModernStage(false, 13, 12, 36, FAR_D);
+    if (!laidOut) {
+      // 兜底：旧式近邻错层
+      placed.sort(function (a, b) { return a.deg - b.deg; });
+      var lastDeg = [-999, -999], tier = [0, 0];
+      placed.forEach(function (it) {
+        var oi = it.outer ? 0 : 1;
+        var gap = it.deg - lastDeg[oi];
+        if (gap < 14) tier[oi] = (tier[oi] + 1) % 3; else tier[oi] = 0;
+        lastDeg[oi] = it.deg;
+        var dx = 500 - it.pt[0], dy = 500 - it.pt[1];
+        var len = Math.sqrt(dx * dx + dy * dy) || 1;
+        var off = (it.outer ? 24 : 22) + tier[oi] * 22;
+        var lx = it.pt[0] + dx / len * off;
+        var ly = it.pt[1] + dy / len * off;
+        if (it.outer) {
+          var rdx = lx - 500, rdy = ly - 500, rr = Math.sqrt(rdx * rdx + rdy * rdy);
+          if (rr > 304) { lx = 500 + rdx / rr * 304; ly = 500 + rdy / rr * 304; }
+        }
+        it.pick = { x: lx, y: ly };
+      });
+    }
+    // 引线统一先画，避免压字
     placed.forEach(function (it) {
-      var oi = it.outer ? 0 : 1;
-      var gap = it.deg - lastDeg[oi];
-      if (gap < 14) tier[oi] = (tier[oi] + 1) % 3; else tier[oi] = 0;
-      lastDeg[oi] = it.deg;
-      var dx = 500 - it.pt[0], dy = 500 - it.pt[1];
-      var len = Math.sqrt(dx * dx + dy * dy) || 1;
-      var off = (it.outer ? 24 : 22) + tier[oi] * 22;
-      var lx = it.pt[0] + dx / len * off;
-      var ly = it.pt[1] + dy / len * off;
-      if (it.outer) {
-        var rdx = lx - 500, rdy = ly - 500, rr = Math.sqrt(rdx * rdx + rdy * rdy);
-        if (rr > 304) { lx = 500 + rdx / rr * 304; ly = 500 + rdy / rr * 304; }
-      }
-      var sel = opts.highlight === it.p.key;
-      if (tier[oi] > 0) {
-        mk('line', {
-          x1: it.pt[0], y1: it.pt[1], x2: (it.pt[0] + dx / len * (off - 10)).toFixed(1),
-          y2: (it.pt[1] + dy / len * (off - 10)).toFixed(1),
-          stroke: sel ? C.sel : (it.outer ? C.orbit : C.dash),
-          'stroke-opacity': '.5', 'stroke-width': 0.8
-        }, gPlanets);
-      }
-      var lab = txt(gPlanets, lx, ly, it.p.name, {
-        fill: sel ? C.sel : planetColor(it.p),
-        'font-size': sel ? 31 : 27,
+      var dx = it.pick.x - it.pt[0], dy = it.pick.y - it.pt[1];
+      var L = Math.sqrt(dx * dx + dy * dy);
+      var stop = Math.min(it.w, it.h) / 2 + 2;
+      if (L <= stop + 2) return;
+      var ex = it.pick.x - dx / L * stop, ey = it.pick.y - dy / L * stop;
+      mk('line', {
+        x1: it.pt[0].toFixed(1), y1: it.pt[1].toFixed(1),
+        x2: ex.toFixed(1), y2: ey.toFixed(1),
+        stroke: it.sel ? C.sel : (it.outer ? C.orbit : C.dash),
+        'stroke-opacity': '.45', 'stroke-width': 0.9
+      }, gPlanetLines);
+    });
+    placed.forEach(function (it) {
+      var sel = it.sel;
+      var lx = it.pick.x, ly = it.pick.y;
+      var col = sel ? C.sel : planetColor(it.p);
+      var lg = mk('g', {
+        'class': 'mw-pgroup',
+        style: opts.onPlanetClick ? 'cursor:pointer' : ''
+      }, gPlanets);
+      var nameY = it.degTxt ? ly - (it.degH + 2) / 2 : ly;
+      txt(lg, lx, nameY, it.p.name, {
+        fill: col,
+        'font-size': it.nameFs,
         'font-weight': sel ? '700' : '600',
         stroke: C.halo,
         'stroke-width': 4,
@@ -367,12 +499,28 @@
         'paint-order': 'stroke',
         'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif",
         'class': 'mw-plabel',
-        'data-key': it.p.key,
-        style: opts.onPlanetClick ? 'cursor:pointer' : ''
+        'data-key': it.p.key
       });
-      if (opts.onPlanetClick) {
-        lab.addEventListener('click', function () { opts.onPlanetClick(it.p.key); });
+      if (it.degTxt) {
+        txt(lg, lx, ly + (it.nameH + 2) / 2, it.degTxt, {
+          fill: col,
+          'font-size': it.degFs,
+          'font-weight': '600',
+          stroke: C.halo,
+          'stroke-width': 3,
+          'stroke-linejoin': 'round',
+          'paint-order': 'stroke',
+          'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif",
+          'class': 'mw-pdeg',
+          'data-key': it.p.key
+        });
       }
+      if (opts.onPlanetClick) {
+        lg.addEventListener('click', function () { opts.onPlanetClick(it.p.key); });
+      }
+      title(lg, it.p.name + ' · ' + fmtXiuFull(it.p.palace) + ' · ' + fmtXiuFull(it.p.xiu) +
+        (it.p.status && it.p.status.length ? ' · ' + it.p.status.join('') : '') +
+        ' · 黄经 ' + it.p.lon.toFixed(2) + '°' + (it.p.house ? ' · ' + it.p.house + '宫' : ''));
     });
 
     // 流年行星（置于星盘外侧，按实际黄经方位落点；邻近角度分层避让）

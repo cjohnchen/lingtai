@@ -213,6 +213,15 @@
     if (isNaN(v)) return '—';
     return Math.abs(v).toFixed(2) + '°' + (v >= 0 ? pos : neg);
   }
+  function fmtDegreeText(s) {
+    if (!s) return '';
+    var m = /^\s*(\d+)\s*([\u4e00-\u9fff])([木金土日月火水])(?:(\d+)['\u2032]?(\d+)?)?/.exec(String(s));
+    if (!m) return String(s);
+    var deg = parseInt(m[1], 10);
+    var min = m[4] ? parseInt(m[4], 10) : 0;
+    var sec = m[5] != null ? parseInt(m[5], 10) : 0;
+    return m[2] + m[3] + ' ' + deg + '\u00b0' + pad2(min) + '\u2032' + pad2(sec) + '\u2033';
+  }
   function syncParamsFromForm() {
     var p = state.params;
     var bd = readDateParts('in');
@@ -550,8 +559,8 @@
       chips.push('<span class="chip-info"><b>四柱</b>' +
         m.pillars.map(function (p) { return p.ganzhi; }).join(' ') + '</span>');
     }
-    chips.push('<span class="chip-info"><b>命度</b>' + esc(m.life.palace) + ' · ' + esc(m.life.xiu) + '</span>');
-    chips.push('<span class="chip-info"><b>身度</b>' + esc(m.self.palace) + ' · ' + esc(m.self.xiu) + '</span>');
+    chips.push('<span class="chip-info"><b>命度</b>' + esc(fmtDegreeText(m.life.palace)) + ' · ' + esc(fmtDegreeText(m.life.xiu)) + '</span>');
+    chips.push('<span class="chip-info"><b>身度</b>' + esc(fmtDegreeText(m.self.palace)) + ' · ' + esc(fmtDegreeText(m.self.xiu)) + '</span>');
     chips.push('<span class="chip-info"><b>' + esc(m.dayNight) + '</b>' + esc(m.moonPhase.name) + ' · ' + esc(m.method) + '</span>');
     chips.push('<span class="chip-info"><b>星制</b>' + esc(m.zodiac || '黄道今宿制') + '</span>');
     if (d.hasNow) chips.push('<span class="chip-info"><b>流年</b>' + esc(m.nowDate) + '</span>');
@@ -575,8 +584,8 @@
         (nowMode ? ' class="is-now"' : (sel ? ' class="sel"' : '')) +
         (nowMode ? ' style="cursor:default"' : '') + '>' +
         '<td class="p-name">' + esc(p.name) + '</td>' +
-        '<td>' + esc(p.xiu) + '</td>' +
-        '<td>' + esc(p.palace) + '</td>' +
+        '<td>' + esc(fmtDegreeText(p.xiu)) + '</td>' +
+        '<td>' + esc(fmtDegreeText(p.palace)) + '</td>' +
         '<td>' + esc(p.house) + '</td>' +
         '<td class="p-status' + (st ? '' : ' empty') + '">' + esc(st || '—') + '</td>' +
         '<td class="p-state' + (retro ? ' retro' : '') + '">' + esc(p.state || '顺') + '</td>' +
@@ -706,11 +715,11 @@
     }).join('');
 
     var selfKv = [
-      ['命度 · 宫度', m.life.palace, true],
-      ['命度 · 宿度', m.life.xiu, false],
+      ['命度 · 宫度', fmtDegreeText(m.life.palace), true],
+      ['命度 · 宿度', fmtDegreeText(m.life.xiu), false],
       ['命宫地支', m.life.branch + m.life.element + ' · ' + (m.life.house || '命宫'), false],
-      ['身度 · 宫度', m.self.palace, true],
-      ['身度 · 宿度', m.self.xiu, false],
+      ['身度 · 宫度', fmtDegreeText(m.self.palace), true],
+      ['身度 · 宿度', fmtDegreeText(m.self.xiu), false],
       ['身宫地支', m.self.branch + m.self.element + ' · ' + (m.self.house || ''), false]
     ];
     $('lifeSelf').innerHTML = selfKv.map(function (kv) {

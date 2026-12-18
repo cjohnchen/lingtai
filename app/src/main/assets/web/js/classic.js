@@ -108,18 +108,98 @@
     var s = seg.branch ? (seg.branch + ' ') : '';
     return s + a + '°' + (m < 10 ? '0' : '') + m + '\u2032' + (sec < 10 ? '0' : '') + sec + '\u2033';
   }
+  function parseDegStr(s) {
+    var m = /^(\d+)\s*([\u4e00-\u9fff])([木金土日月火水])(?:(\d+)['\u2032]?(\d+)?)?/.exec(String(s == null ? '' : s).trim());
+    if (!m) return null;
+    return {
+      name: m[2], elem: m[3], deg: parseInt(m[1], 10),
+      min: m[4] ? parseInt(m[4], 10) : 0,
+      sec: m[5] != null ? parseInt(m[5], 10) : 0
+    };
+  }
+  function fmtXiuFull(s, numOnly) {
+    if (!s) return '';
+    var d = parseDegStr(s);
+    if (!d) return String(s).replace(/^\d+/, '').trim();
+    function p2(n) { return n < 10 ? '0' + n : '' + n; }
+    var out = d.deg + '\u00b0' + p2(d.min) + '\u2032' + p2(d.sec) + '\u2033';
+    return numOnly ? out : (d.name + d.elem + ' ' + out);
+  }
   function fmtXiuShort(s) {
     if (!s) return '';
-    var m = /^(\d+)\s*([\u4e00-\u9fff])([木金土日月火水])(?:(\d+)['\u2032]?(\d+)?)?/.exec(String(s).trim());
-    if (!m) return String(s).replace(/^\d+/, '');
-    var deg = parseInt(m[1], 10);
-    var min = m[4] ? parseInt(m[4], 10) : 0;
-    var out = m[2] + m[3] + ' ' + deg + '\u00b0' + (min < 10 ? '0' : '') + min + '\u2032';
-    if (m[5] != null) {
-      var sec = parseInt(m[5], 10);
-      out += (sec < 10 ? '0' : '') + sec + '\u2033';
+    return fmtXiuFull(s, false);
+  }
+  var _mcCanvas = null;
+  function measureText(s, fs) {
+    var str = String(s == null ? '' : s);
+    if (!_mcCanvas) {
+      try { _mcCanvas = document.createElement('canvas'); } catch (e) { _mcCanvas = null; }
     }
-    return out;
+    var ctx = _mcCanvas && _mcCanvas.getContext ? _mcCanvas.getContext('2d') : null;
+    if (!ctx) return str.length * fs * 0.62;
+    ctx.font = '600 ' + fs + 'px "Noto Serif CJK SC","Songti SC","STSong","SimSun",serif';
+    return ctx.measureText(str).width;
+  }
+  function rectHit(a, b, pad) {
+    return !(a.x2 + pad < b.x1 || b.x2 + pad < a.x1 || a.y2 + pad < b.y1 || b.y2 + pad < a.y1);
+  }
+  function classicRectOk(b) {
+    var pts = [[b.x1, b.y1], [b.x2, b.y1], [b.x1, b.y2], [b.x2, b.y2]];
+    for (var i = 0; i < pts.length; i++) {
+      if (Math.hypot(pts[i][0] - 500, pts[i][1] - 500) > 298) return false;
+    }
+    if (!(b.x2 < 409 || b.x1 > 591 || b.y2 < 410 || b.y1 > 594)) return false;
+    var cx = Math.max(b.x1, Math.min(500, b.x2));
+    var cy = Math.max(b.y1, Math.min(500, b.y2));
+    if (Math.hypot(cx - 500, cy - 500) < 135) return false;
+    return true;
+  }
+  function layoutClassicLabels(items, restarts) {
+    var radii = [];
+    for (var rr = 276; rr >= 150; rr -= 8) radii.push(rr);
+    var das = [0];
+    for (var dd = 4; dd <= 180; dd += 4) { das.push(dd); if (dd < 180) das.push(-dd); }
+    var seed = 20261218;
+    function rnd() { seed = (seed * 1664525 + 1013904223) & 0x7fffffff; return seed / 0x7fffffff; }
+    function shuffle(arr) {
+      for (var i = arr.length - 1; i > 0; i--) {
+        var j = Math.floor(rnd() * (i + 1));
+        var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+      }
+      return arr;
+    }
+    for (var att = 0; att < restarts; att++) {
+      var order = items.slice();
+      if (att === 0) order.sort(function (a, b) { return a.ang - b.ang; });
+      else if (att === 1) order.sort(function (a, b) { return b.ang - a.ang; });
+      else shuffle(order);
+      var placed = [];
+      var ok = true;
+      for (var i = 0; i < order.length; i++) {
+        var it = order[i];
+        var best = null;
+        for (var ri = 0; ri < radii.length; ri++) {
+          for (var di = 0; di < das.length; di++) {
+            var ang = it.ang + das[di];
+            var p = polar(radii[ri], ang);
+            var b = { x1: p[0] - it.w / 2, x2: p[0] + it.w / 2, y1: p[1] - it.h / 2, y2: p[1] + it.h / 2 };
+            if (!classicRectOk(b)) continue;
+            var hit = false;
+            for (var j = 0; j < placed.length; j++) {
+              if (rectHit(placed[j], b, 2)) { hit = true; break; }
+            }
+            if (hit) continue;
+            var cost = Math.abs(radii[ri] - (it.main ? 242 : 218)) * 1.2 + Math.abs(das[di]) * 1.5;
+            if (!best || cost < best.cost) best = { x: p[0], y: p[1], ang: ang, r: radii[ri], da: das[di], box: b, cost: cost };
+          }
+        }
+        if (!best) { ok = false; break; }
+        it.pick = best;
+        placed.push(best.box);
+      }
+      if (ok) return true;
+    }
+    return false;
   }
   function currentLimit(meta, nowY) {
     var dx = meta.daXian || [];
@@ -397,40 +477,90 @@
       }
       return tiers[tiers.length - 1];
     }
+    // 宿度标签：先试「宿名+五行 度°分′秒″」，再回退纯数字，再缩小字号
+    function tryClassicStage(fullTxt, degMain, degOther, restarts) {
+      placed.forEach(function (it) {
+        var sel = opts.highlight === it.p.key;
+        it.sel = sel;
+        it.nameFs = sel ? (it.main ? 44 : 38) : (it.main ? 40 : 34);
+        it.degFs = it.main ? degMain : degOther;
+        it.nameH = it.nameFs + 2;
+        it.degTxt = fullTxt ? fmtXiuFull(it.p.xiu, false) : fmtXiuFull(it.p.xiu, true);
+        it.degH = it.degTxt ? Math.round(it.degFs * 1.18) : 0;
+        it.w = Math.max(measureText(it.p.name, it.nameFs), measureText(it.degTxt, it.degFs)) + 12;
+        it.h = it.nameH + (it.degTxt ? it.degH + 2 : 0) + 4;
+        delete it.pick;
+      });
+      return layoutClassicLabels(placed, restarts);
+    }
+    var laidOut = tryClassicStage(true, 18, 16, 24);
+    if (!laidOut) laidOut = tryClassicStage(false, 18, 16, 30);
+    if (!laidOut) laidOut = tryClassicStage(false, 16, 15, 36);
+    if (!laidOut) {
+      // 兜底：旧式分圈，保证每颗星仍有星名与宿度
+      placed.forEach(function (it) {
+        var tiers = it.main ? [276, 240, 204, 170] : [236, 198, 160];
+        it.r = pickTier(it, tiers, it.main ? 16 : 15);
+      });
+      placed.forEach(function (it) {
+        var lp = polar(it.r, it.ang);
+        it.pick = { x: lp[0], y: lp[1], ang: it.ang };
+      });
+    }
+    // 引线统一先画，避免压字
+    var gLines = mk('g', { 'class': 'mc-plines' }, gPlanets);
     placed.forEach(function (it) {
-      var tiers = it.main ? [276, 240, 204, 170] : [236, 198, 160];
-      it.r = pickTier(it, tiers, it.main ? 16 : 15);
+      var dotP = polar(296, it.ang);
+      var dx = it.pick.x - dotP[0], dy = it.pick.y - dotP[1];
+      var L = Math.sqrt(dx * dx + dy * dy);
+      var stop = Math.min(it.w, it.h) / 2 + 3;
+      if (L <= stop + 3) return;
+      var ex = it.pick.x - dx / L * stop, ey = it.pick.y - dy / L * stop;
+      mk('line', { x1: dotP[0].toFixed(1), y1: dotP[1].toFixed(1),
+        x2: ex.toFixed(1), y2: ey.toFixed(1),
+        stroke: it.col, 'stroke-opacity': '.45', 'stroke-width': 1.4 }, gLines);
     });
     placed.forEach(function (it) {
       var p = it.p;
       var ang = it.ang;
       var dotP = polar(296, ang);
-      var lp = polar(it.r, ang);
-      var sel = opts.highlight === p.key;
+      var lx = it.pick.x, ly = it.pick.y;
+      var sel = it.sel;
       var g = mk('g', { 'class': 'mc-planet', 'data-key': p.key,
         style: opts.onPlanetClick ? 'cursor:pointer' : '' }, gPlanets);
-      // 引线
-      mk('line', { x1: dotP[0].toFixed(1), y1: dotP[1].toFixed(1), x2: lp[0].toFixed(1), y2: lp[1].toFixed(1),
-        stroke: it.col, 'stroke-opacity': '.45', 'stroke-width': 1.4 }, g);
       // 黄经点
       mk('circle', { cx: dotP[0].toFixed(1), cy: dotP[1].toFixed(1), r: 4.4,
         fill: it.main ? it.col : C.halo, stroke: it.col, 'stroke-width': 2 }, g);
       if (sel) {
-        mk('circle', { cx: lp[0].toFixed(1), cy: lp[1].toFixed(1), r: it.main ? 27 : 23,
-          fill: 'rgba(174,55,41,.10)', stroke: C.red, 'stroke-width': 2.2 }, g);
+        mk('rect', {
+          x: (lx - it.w / 2 - 4).toFixed(1), y: (ly - it.h / 2 - 2).toFixed(1),
+          width: (it.w + 8).toFixed(1), height: (it.h + 4).toFixed(1), rx: 12,
+          fill: 'rgba(174,55,41,.10)', stroke: C.red, 'stroke-width': 2.2
+        }, g);
       }
-      txt(g, lp[0], lp[1], p.name, {
+      var nameY = it.degTxt ? ly - (it.degH + 2) / 2 : ly;
+      txt(g, lx, nameY, p.name, {
         fill: sel ? C.red : it.col,
-        'font-size': sel ? (it.main ? 44 : 38) : (it.main ? 40 : 34),
+        'font-size': it.nameFs,
         'font-weight': '700',
         stroke: C.halo, 'stroke-width': 6, 'stroke-linejoin': 'round', 'paint-order': 'stroke',
         'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif",
         'class': 'mw-plabel'
       });
+      if (it.degTxt) {
+        txt(g, lx, ly + (it.nameH + 2) / 2, it.degTxt, {
+          fill: sel ? C.red : it.col,
+          'font-size': it.degFs,
+          'font-weight': '600',
+          stroke: C.halo, 'stroke-width': 4, 'stroke-linejoin': 'round', 'paint-order': 'stroke',
+          'font-family': "'Noto Serif CJK SC','Songti SC','STSong','SimSun',serif",
+          'class': 'mc-pdeg'
+        });
+      }
       if (opts.onPlanetClick) {
         g.addEventListener('click', function () { opts.onPlanetClick(p.key); });
       }
-      title(g, p.name + ' · ' + p.palace + ' · ' + p.xiu +
+      title(g, p.name + ' · ' + fmtXiuFull(p.palace) + ' · ' + fmtXiuFull(p.xiu) +
         (p.house ? ' · ' + p.house + '宫' : '') +
         ' · 黄经 ' + p.lon.toFixed(2) + '°');
     });
