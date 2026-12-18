@@ -4,7 +4,7 @@
 
 Usage: python3 tools/build_knowledge_db.py /data/qizheng app/src/main/assets/web/data/knowledge.js
 """
-import sys, os, re, json, subprocess, tempfile
+import sys, os, re, json, subprocess, tempfile, difflib
 from pathlib import Path
 
 CN = {'一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8}
@@ -277,6 +277,453 @@ def parse_note_links(text, parts_by_id, items_by_id):
     return sorted(ids)
 
 
+def clean_pdf_block(seg):
+    """Join PDF-extracted prose, dropping page furniture but keeping 夹注/【按】."""
+    seg = seg.replace('\x0c', '\n')
+    lines = []
+    for ln in seg.split('\n'):
+        ln = ln.strip()
+        if not ln:
+            continue
+        if re.match(r'^images/', ln):
+            continue
+        if re.match(r'^\d{2,3}$', ln):
+            continue
+        if re.match(r'^张果星宗', ln):
+            continue
+        lines.append(ln)
+    text = ''.join(lines)
+    text = re.sub(r'\s+', '', text)
+    text = text.replace('【按】', '\n\n【按】')
+    return text.strip()
+
+
+def parse_zheng_volume(text):
+    """Extract 陆位序, 40 郑氏星案 and 杜氏星案 from 《张果星宗》卷十."""
+    lead = re.search(r'张果星宗卷之十\s*\n\s*郑氏星案\s*\n\s*命之理微', text)
+    if not lead:
+        return None
+    start = text.find('命之理微', lead.start())
+    end = text.find('杜氏星案', start)
+    if start < 0 or end < 0:
+        return None
+    body = text[start:end]
+    gz = '[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]'
+    heads = list(re.finditer(
+        r'(?m)^(\d{2})\s+([^\n：]+)：(' + gz + '/' + gz + '/' + gz + '/' + gz + r')\s*$', body))
+    if len(heads) != 40:
+        print('warning: expected 40 Zheng cases, got', len(heads))
+        return None
+    intro = clean_pdf_block(body[:heads[0].start()])
+    cases = []
+    for i, m in enumerate(heads):
+        seg_end = heads[i + 1].start() if i + 1 < len(heads) else len(body)
+        cases.append({
+            'no': m.group(1), 'category': m.group(2).strip(),
+            'pillars': m.group(3).strip(),
+            'text': clean_pdf_block(body[m.end():seg_end]),
+        })
+    du = clean_pdf_block(text[end:])
+    return intro, cases, du
+
+
+CN_DIGIT = {'零': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9}
+
+
+def cn_num(s):
+    if '十' in s:
+        a, b = s.split('十', 1)
+        return (CN_DIGIT.get(a, 1) if a else 1) * 10 + (CN_DIGIT.get(b, 0) if b else 0)
+    return CN_DIGIT.get(s, 0)
+
+
+def clean_note_block(s):
+    """Merge PDF line breaks into paragraphs; keep blank-line paragraph breaks."""
+    paras = []
+    cur = []
+    for raw in s.split('\n'):
+        x = raw.strip()
+        if not x:
+            if cur:
+                paras.append(''.join(cur))
+                cur = []
+            continue
+        cur.append(x)
+    if cur:
+        paras.append(''.join(cur))
+    out = []
+    for para in paras:
+        t = re.sub(r'[ \t]+', ' ', para).strip()
+        t = re.sub(r'(?<=[\u4e00-\u9fff，。；：、！？「」『』（）《》〈〉—…·])\s+'
+                   r'|\s+(?=[\u4e00-\u9fff，。；：、！？「」『』（）《》〈〉—…·])', '', t)
+        if t:
+            out.append(t)
+    return '\n\n'.join(out)
+
+
+def parse_zheng_notes(notes_path: Path, orig_cases):
+    """Parse 《郑氏星案-李光浦&九紫辰注释》 into 40 annotated cases."""
+    if not notes_path.is_file():
+        print('warning: 缺少注释本源文件', notes_path)
+        return None
+    raw = (notes_path.read_text(encoding='utf-8')
+           .replace('\r\n', '\n').replace('\r', '\n').replace('\x0c', '\n'))
+    lines = []
+    for ln in raw.split('\n'):
+        s = ln.strip()
+        if not s:
+            lines.append('')
+            continue
+        if '.png' in s or re.match(r'^\d{4}-\d{1,2}-\d{1,2}\s+\d{1,2}:\d{2}$', s):
+            continue
+        if re.match(r'^郑氏星案新诠(?:——李光浦)?$', s):
+            continue
+        if re.match(r'^\?+$', s) or re.match(r'^\d{1,3}$', s):
+            continue
+        lines.append(s)
+    joined = '\n'.join(lines)
+
+    titles = []
+    m1 = re.search(r'(?m)^星案一$', joined)
+    if not m1:
+        print('warning: 注释本未找到星案一')
+        return None
+    titles.append({'no': '01', 'start': m1.start(), 'end': m1.end(),
+                   'category': orig_cases[0]['category'] if orig_cases else '三品命'})
+    for m in re.finditer(r'案([一二三四五六七八九十]+)\s*[:：]\s*([^\n]+)', joined):
+        n = cn_num(m.group(1))
+        if 2 <= n <= 40 and m.start() > m1.start():
+            titles.append({'no': '%02d' % n, 'start': m.start(), 'end': m.end(),
+                           'category': m.group(2).strip()})
+    titles.sort(key=lambda x: x['start'])
+    seen, uniq = set(), []
+    for t in titles:
+        if t['no'] in seen:
+            continue
+        seen.add(t['no'])
+        uniq.append(t)
+    if len(uniq) != 40:
+        print('warning: 注释本解析案件数', len(uniq))
+        return None
+
+    orig_by_no = {c['no']: c for c in orig_cases}
+    gz = '[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]'
+    marker_re = re.compile(
+        r'九紫注\s*[：:]?|李光浦\s*新诠\s*[：:]?|李光浦\s*[：:]|双鱼戏水(?:案)?\s*[：:]?')
+
+    def marker_kind(s):
+        if s.startswith('九紫'):
+            return '九紫注'
+        if s.startswith('双鱼'):
+            return '双鱼戏水'
+        if '新诠' in s:
+            return '李光浦新诠'
+        return '李光浦'
+
+    cases = []
+    intro = clean_note_block(joined[:uniq[0]['start']])
+    if intro.startswith('郑氏星案引'):
+        intro = intro[len('郑氏星案引'):].strip()
+    for i, t in enumerate(uniq):
+        end = uniq[i + 1]['start'] if i + 1 < len(uniq) else len(joined)
+        seg = joined[t['end']:end]
+        mg = re.search(gz + r'\s+' + gz + r'\s+' + gz + r'\s+' + gz + r'\s*(男命|女命)', seg[:2000])
+        if not mg:
+            print('warning: 注释本案', t['no'], '未找到四柱')
+            continue
+        gender = mg.group(1)
+        pillars = mg.group(0)[:-2].split()
+        xi = seg.find('所喜星格', mg.end())
+        ji = seg.find('所忌星格', max(mg.end(), xi))
+        if xi < 0 or ji < 0:
+            print('warning: 注释本案', t['no'], '未找到所喜/所忌星格')
+            continue
+        target = orig_by_no.get(t['no'], {}).get('text', '')[:90]
+        starts = [0] + [m.end() for m in re.finditer(r'\n', seg)]
+        best_ratio, best_off = -1.0, None
+        for off in starts:
+            if off <= ji + 4:
+                continue
+            ch = re.sub(r'\s+', '', seg[off:off + 220])
+            if not ch or not target:
+                continue
+            r = difflib.SequenceMatcher(None, target, ch[:len(target)]).ratio()
+            if r > best_ratio + 1e-9 or (abs(r - best_ratio) < 1e-9 and off > (best_off or 0)):
+                best_ratio, best_off = r, off
+        if best_off is None:
+            print('warning: 注释本案', t['no'], '原文定位失败')
+            continue
+        like_raw = re.sub(r'^[\s:：]+', '', seg[xi + len('所喜星格'):ji])
+        avoid_raw = re.sub(r'^[\s:：]+', '', seg[ji + len('所忌星格'):best_off])
+        like_txt = re.sub(r'\s+', '', like_raw)
+        avoid_txt = re.sub(r'\s+', '', avoid_raw)
+        if len(like_txt) % 4 or len(avoid_txt) % 4:
+            print('warning: 注释本案', t['no'], '星格切分异常', len(like_txt), len(avoid_txt))
+        xi_stars = [like_txt[k:k + 4] for k in range(0, len(like_txt), 4) if like_txt[k:k + 4]]
+        ji_stars = [avoid_txt[k:k + 4] for k in range(0, len(avoid_txt), 4) if avoid_txt[k:k + 4]]
+        rest = seg[best_off:]
+        evs = list(marker_re.finditer(rest))
+        first = evs[0].start() if evs else len(rest)
+        original = clean_note_block(rest[:first])
+        blocks = []
+        for k, ev in enumerate(evs):
+            e2 = evs[k + 1].start() if k + 1 < len(evs) else len(rest)
+            txt = clean_note_block(rest[ev.end():e2])
+            if txt:
+                blocks.append({'kind': marker_kind(ev.group(0)), 'text': txt})
+        cases.append({
+            'no': t['no'], 'category': t['category'],
+            'pillars': '/'.join(pillars), 'gender': gender,
+            'xiStars': xi_stars, 'jiStars': ji_stars,
+            'original': original, 'blocks': blocks,
+            'matchRatio': round(best_ratio, 3),
+        })
+    return {'intro': intro, 'cases': cases}
+
+
+def render_note_sections(blocks):
+    parts = []
+    i = 0
+    while i < len(blocks):
+        kind = blocks[i]['kind']
+        texts = [blocks[i]['text']]
+        j = i + 1
+        while j < len(blocks) and blocks[j]['kind'] == kind:
+            texts.append(blocks[j]['text'])
+            j += 1
+        parts.append('### ' + kind + '\n' + '\n\n'.join(texts))
+        i = j
+    return '\n\n'.join(parts)
+
+
+def build_zheng_notes_docs(parsed_notes):
+    """Build docs for the annotated edition + index."""
+    if not parsed_notes:
+        return []
+    docs = []
+    rows = []
+    kind_counter = {}
+    for c in parsed_notes['cases']:
+        no = c['no']
+        for b in c['blocks']:
+            kind_counter[b['kind']] = kind_counter.get(b['kind'], 0) + 1
+        kinds = []
+        for b in c['blocks']:
+            if b['kind'] not in kinds:
+                kinds.append(b['kind'])
+        content = (
+            '# 郑氏星案 %s · %s（注释本）\n\n'
+            '四柱：%s · %s\n'
+            '出处：《郑氏星案-李光浦&九紫辰注释》·星案%s（原断：元明·郑希诚；今人注家：九紫辰、李光浦、双鱼戏水）\n'
+            '说明：本页为今人注释本整理，郑氏原文与九紫注、李光浦新诠、双鱼戏水/李光浦分段保留；'
+            '引用时须区分原断与注家之说，不得将注家观点当作郑氏原断或古籍原文。\n\n'
+            '### 所喜星格\n%s\n\n'
+            '### 所忌星格\n%s\n\n'
+            '### 郑氏原文（注释本所录）\n%s\n\n%s\n'
+        ) % (no, c['category'], c['pillars'], c['gender'], no,
+             '、'.join(c['xiStars']) or '（原文未列）',
+             '、'.join(c['jiStars']) or '（原文未列）',
+             c['original'], render_note_sections(c['blocks']))
+        docs.append({
+            'id': 'zheng-%s-notes' % no, 'type': '星案', 'part': 2,
+            'title': '郑氏星案 %s 注释 · %s（九紫注/李光浦新诠）' % (no, c['category']),
+            'path': '郑氏星案-李光浦&九紫辰注释 · 星案 %s' % no,
+            'chars': len(content), 'content': content,
+            'zhengNo': no, 'zhengCategory': c['category'],
+            'zhengPillars': c['pillars'], 'zhengGender': c['gender'],
+            'xiStars': c['xiStars'], 'jiStars': c['jiStars'],
+            'noteKinds': kinds, 'notesEdition': True,
+        })
+        rows.append('| %s | %s | %s | %s | %s | %s |' % (
+            no, c['category'], c['pillars'], c['gender'],
+            '／'.join(kinds), '；'.join(c['xiStars'] + c['jiStars'])))
+    index_content = (
+        '# 郑氏星案注释本总目\n\n'
+        '> 出处：《郑氏星案-李光浦&九紫辰注释》（今人注释本）。原断为元明·郑希诚，'
+        '注家含九紫辰、李光浦、双鱼戏水。引用须区分郑氏原断与九紫注、李光浦新诠、'
+        '双鱼戏水等今人注说，不得把注家观点当作郑氏原断或古籍原文。\n\n'
+        '## 郑氏星案引（陆位）\n\n' + parsed_notes['intro'] + '\n\n'
+        '## 四十案目录（注释本）\n\n'
+        '| 案号 | 命类 | 四柱 | 性别 | 注家 | 所喜/所忌星格 |\n'
+        '| --- | --- | --- | --- | --- | --- |\n' + '\n'.join(r for r in rows if r) + '\n\n'
+        '## 注释统计\n\n'
+        '共 %d 案；注家段落统计：%s。\n' % (
+            len(parsed_notes['cases']),
+            '、'.join('%s %d 段' % (k, v) for k, v in kind_counter.items())))
+    docs.insert(0, {
+        'id': 'zheng-notes-index', 'type': '星案', 'part': 2,
+        'title': '郑氏星案注释本总目（九紫注·李光浦新诠·双鱼戏水）',
+        'path': '郑氏星案-李光浦&九紫辰注释 · 总目',
+        'chars': len(index_content), 'content': index_content,
+    })
+    return docs
+
+
+def build_star_case_docs(src, sources_dir=None):
+    """Build structured docs for 卷十 郑氏星案 40 案 + 杜氏星案 (derived, read-only source)."""
+    rawdir = src / '02_果老核心理论' / '原始材料'
+    pdfs = sorted(rawdir.glob('*张果星宗*.pdf'))
+    if not pdfs:
+        return []
+    text, _ = extract_text(pdfs[0])
+    parsed = parse_zheng_volume(text)
+    if not parsed:
+        print('warning: 郑氏星案 40 案未能从原典中解析')
+        return []
+    intro, cases, du_text = parsed
+    notes = None
+    if sources_dir is not None:
+        notes = parse_zheng_notes(sources_dir / 'zheng-notes.txt', cases)
+    notes_by_no = {c['no']: c for c in notes['cases']} if notes else {}
+    docs = []
+    rows = []
+    for c in cases:
+        no, cat, pillars = c['no'], c['category'], c['pillars']
+        content = ('四柱：' + pillars + '\n'
+                   '出处：《张果星宗》卷十·郑氏星案（精校本 v2.0，陆位辑）\n\n'
+                   + c['text'] + '\n')
+        doc = {
+            'id': 'zheng-' + no, 'type': '星案', 'part': 2,
+            'title': '郑氏星案 %s · %s' % (no, cat),
+            'path': '张果星宗 卷十 · 郑氏星案 %s（%s）' % (no, pillars),
+            'chars': len(content), 'content': content,
+            'zhengNo': no, 'zhengCategory': cat, 'zhengPillars': pillars,
+        }
+        nc = notes_by_no.get(no)
+        if nc:
+            doc.update({
+                'zhengGender': nc['gender'],
+                'xiStars': nc['xiStars'], 'jiStars': nc['jiStars'],
+                'notesDoc': 'zheng-%s-notes' % no,
+            })
+        docs.append(doc)
+        rows.append('| %s | %s | %s |' % (no, cat, pillars))
+    index_content = (
+        '# 郑氏星案 40 案总目\n\n'
+        '> 出处：《张果星宗》卷十·郑氏星案（精校本 v2.0，明·陆位辑）。'
+        '以下 40 案按卷十原序分案录入，夹注与【按】随文保留；引用原案标〔星案·郑氏 XX〕。'
+        '今人注释本（九紫注、李光浦新诠、双鱼戏水）另见 zheng-XX-notes 与 zheng-notes-index。\n\n'
+        '## 陆位序\n\n' + intro + '\n\n'
+        '## 四十案目录\n\n'
+        '| 案号 | 命类 | 四柱 |\n| --- | --- | --- |\n' + '\n'.join(rows) + '\n')
+    docs.insert(0, {
+        'id': 'zheng-index', 'type': '星案', 'part': 2,
+        'title': '郑氏星案 40 案总目（卷十·陆位序）',
+        'path': '张果星宗 卷十 · 郑氏星案总目',
+        'chars': len(index_content), 'content': index_content,
+    })
+    du_content = ('出处：《张果星宗》卷十·杜氏星案（卷十附，明·陆位辑）\n\n' + du_text + '\n')
+    docs.append({
+        'id': 'du-xingan', 'type': '星案', 'part': 2,
+        'title': '杜氏星案（张果星宗卷十附）',
+        'path': '张果星宗 卷十 · 杜氏星案',
+        'chars': len(du_content), 'content': du_content,
+    })
+    if notes:
+        docs.extend(build_zheng_notes_docs(notes))
+    return docs
+
+
+def parse_kanpan(kanpan_path: Path):
+    """Parse 《看盘入手》 (34 modern compiled articles) from txt."""
+    if not kanpan_path.is_file():
+        print('warning: 缺少看盘入手源文件', kanpan_path)
+        return None
+    raw = (kanpan_path.read_text(encoding='utf-8')
+           .replace('\r\n', '\n').replace('\r', '\n'))
+    lines = raw.split('\n')
+    meta_re = re.compile(
+        r'星尘若明\s+七政四余果老星宗天官研习集论\s+(\d{4}-\d{1,2}-\d{1,2})\s+(\d{1,2}:\d{2})')
+    pur = lambda s: s.replace('\x0c', '').strip()
+    metas = [(i, meta_re.search(lines[i])) for i in range(len(lines)) if meta_re.search(lines[i])]
+
+    def find_title(meta_i):
+        j = meta_i - 1
+        block = []
+        while j >= 0:
+            s = pur(lines[j])
+            if s:
+                block.append(s)
+                if s.startswith('七政四余'):
+                    break
+            j -= 1
+        block = list(reversed(block))
+        if not block or not block[0].startswith('七政四余'):
+            return None, None
+        first = block[0].rstrip('—-－ ')
+        rest = [x for x in block[1:] if x not in ('——', '—', '--', '')]
+        title = first + ('——' + ' '.join(rest) if rest else '')
+        title = re.sub(r'\s*——\s*', '——', title)
+        return title.strip(), j
+
+    articles = []
+    for k, (i, m) in enumerate(metas):
+        title, start = find_title(i)
+        if not title:
+            continue
+        end = find_title(metas[k + 1][0])[1] if k + 1 < len(metas) else len(lines)
+        paras, cur = [], []
+        for ln in lines[i + 1:end]:
+            s = pur(ln)
+            if not s:
+                if cur:
+                    paras.append(''.join(cur))
+                    cur = []
+                continue
+            if s == '图片':
+                continue
+            s = s.replace('\uf0fc', '·').replace('\uf06c', '·')
+            cur.append(s)
+        if cur:
+            paras.append(''.join(cur))
+        body = '\n\n'.join(paras).strip()
+        articles.append({
+            'no': '%02d' % (k + 1), 'title': title,
+            'date': m.group(1), 'time': m.group(2), 'body': body,
+        })
+    return articles
+
+
+def build_kanpan_docs(kanpan_path: Path):
+    articles = parse_kanpan(kanpan_path)
+    if not articles:
+        return []
+    docs = []
+    rows = []
+    for a in articles:
+        title = a['title']
+        content = (
+            '# %s\n\n'
+            '来源：《看盘入手》· 星尘若明（微信公众号「七政四余果老星宗天官研习集论」）%s %s\n'
+            '说明：《看盘入手》为今人文章汇编（内含古籍引文与转载，非古籍原文）；'
+            '引用请标〔看盘入手·%s〕，不得称其为古籍。\n\n%s\n'
+        ) % (title, a['date'], a['time'], title, a['body'])
+        docs.append({
+            'id': 'kanpan-' + a['no'], 'type': '看盘入手', 'part': 0,
+            'title': title,
+            'path': '看盘入手 · %s' % title,
+            'chars': len(content), 'content': content,
+            'kanpanNo': a['no'], 'kanpanDate': a['date'],
+        })
+        rows.append('| %s | %s | %s | %d |' % (a['no'], title, a['date'], len(content)))
+    index_content = (
+        '# 看盘入手 · 34 篇总目\n\n'
+        '> 来源：《看盘入手》PDF（微信公众号文章汇编，整理/作者：星尘若明）。'
+        '本书为今人文章汇编，内含古籍引文与转载，非古籍原本；'
+        '引用须标〔看盘入手·篇名〕，并与《张果星宗》《郑氏星案》等古籍原文区分，'
+        '不得将今人汇编称作古籍。\n\n'
+        '## 篇目\n\n'
+        '| 序号 | 篇名 | 日期 | 字数 |\n| --- | --- | --- | --- |\n'
+        + '\n'.join(rows) + '\n')
+    docs.insert(0, {
+        'id': 'kanpan-index', 'type': '看盘入手', 'part': 0,
+        'title': '看盘入手 · 34 篇总目',
+        'path': '看盘入手 · 总目',
+        'chars': len(index_content), 'content': index_content,
+    })
+    return docs
+
+
 def main():
     src = Path(sys.argv[1] if len(sys.argv) > 1 else '/data/qizheng')
     out = Path(sys.argv[2] if len(sys.argv) > 2 else 'app/src/main/assets/web/data/knowledge.js')
@@ -364,6 +811,14 @@ def main():
                          'path': rel, 'chars': len(txt), 'content': txt,
                          'note': note, 'ext': f.suffix.lower().lstrip('.')})
 
+    sources_dir = Path(__file__).resolve().parent / 'sources'
+    star_docs = build_star_case_docs(src, sources_dir)
+    for d in star_docs:
+        add_doc(d)
+    kanpan_docs = build_kanpan_docs(sources_dir / 'kanpan.txt')
+    for d in kanpan_docs:
+        add_doc(d)
+
     # de-duplicate doc ids
     seen = {}
     for d in docs:
@@ -377,12 +832,18 @@ def main():
     meta = {
         'title': '七政四余知识库',
         'source': '七政四余「四派混合」学习资料归档',
-        'generated': '2026-12-17',
+        'generated': '2026-12-18',
         'parts': len(parts),
         'items': sum(len(p['items']) for p in parts),
         'docs': len(docs),
         'chars': sum(len(d.get('content', '')) for d in docs),
-        'note': '离线内嵌知识库：按《课程纲要》八部分 47 条细目组织，含纲目详解、学习笔记与原典原文。'
+        'starCases': sum(1 for d in star_docs if d.get('zhengNo') and not d.get('notesEdition')),
+        'starNoteCases': sum(1 for d in star_docs if d.get('notesEdition')),
+        'kanpanDocs': sum(1 for d in kanpan_docs if d.get('kanpanNo')),
+        'note': '离线内嵌知识库：按《课程纲要》八部分 47 条细目组织，含纲目详解、学习笔记与原文典籍；'
+                '《张果星宗》卷十郑氏星案 40 案分案录入并附杜氏星案；'
+                '《郑氏星案-李光浦&九紫辰注释》40 案全文（郑氏原文、所喜/所忌星格、九紫注、李光浦新诠、双鱼戏水）'
+                '与《看盘入手》34 篇今人文章汇编全文亦已入库（后者为今人汇编，非古籍）。'
     }
 
     payload = {

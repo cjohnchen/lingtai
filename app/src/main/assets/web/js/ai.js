@@ -10,6 +10,9 @@
   var DEFAULT_ENDPOINT = 'https://api.deepseek.com/chat/completions';
   var KB_CHAR_LIMIT = 64000;
   var KB_DOC_CHAR_LIMIT = 16000;
+  var KB_STAR_CHAR_LIMIT = 32000;
+  var KB_NOTE_CHAR_LIMIT = 12000;
+  var KB_KANPAN_CHAR_LIMIT = 12000;
   var REQUEST_TIMEOUT_MS = 900000;
   var AI_MODEL = 'deepseek-flash';
   var AI_EFFORT = 'high';
@@ -102,6 +105,17 @@
     kbDocs: [],
     kbDocText: '',
     kbDocChars: 0,
+    kbStarText: '',
+    kbStarChars: 0,
+    kbStarCount: 0,
+    kbNoteDocs: [],
+    kbNoteText: '',
+    kbNoteChars: 0,
+    kbKanpanDocs: [],
+    kbKanpanText: '',
+    kbKanpanChars: 0,
+    kbExtraDocs: [],
+    kbExtraChars: 0,
     kbRequested: false,
     running: false,
     reqId: '',
@@ -123,9 +137,9 @@
   };
 
   var SYSTEM_PROMPT = [
-    '你是「灵台星海」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。',
+    '你是「灵台星海」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）以及今人文章汇编《看盘入手》34 篇全文；《看盘入手》属今人汇编（非古籍），引用与论断须严守史料层次。',
     '',
-    '一、起手次第（《看盘入手》）',
+    '一、起手次第（据《看盘入手》今人汇编整理，非古籍；参《郑氏星案》原断）',
     '1. 先定太极为我：以命度为命（命度主），命宫为命之家（命宫主），月为身主（身宫、身度）；先看命宫、命度、身主月与身度落于何宫何度。',
     '2. 次看全盘星态：十一曜顺逆、迟速、伏留、庙旺、升殿入垣、昼夜明晦、四时气数，以及四余、神煞、化曜。',
     '3. 察所喜、所忌星格与生克制化，以我为太极论吉凶；只取最紧要处，不逐星罗列。',
@@ -135,13 +149,13 @@
     '1. 先立事实：从盘面摘要逐项确认太极（命度主、命宫主、身主月、身度主）、十一曜落宫落宿、庙旺升殿、迟速伏留、昼夜四时、化曜神煞、格局喜忌与当前大限流年。盘面数据已尽量完整，必须充分利用，不得因某条细目未直接写明某一事项就停步。',
     '2. 再引原理：把盘面事实与知识库细目详解、学习笔记、原典摘录及离线占断中的规则、歌诀、心法对应起来，形成「盘面实况 → 所据原理 → 推得结论」的论证链。',
     '3. 主动推演：凡盘面有据、知识库有相关原理者，即便该细目没有逐字写明用户所问，也应依据原理与盘面自行推算（如以命宫主/命度主/身主及宫主生克推人事，以星曜喜忌与宫位推六亲，以限宫、限主、限度与太岁填冲守钓推限路流年），不得动辄写「资料未载」「未载」。',
-    '4. 分清来源：引用原文明载的判断、格局名、歌诀须加引号并用〔细目 XX-X〕标出处；由盘面事实结合原理推导出的内容标〔推演·细目 XX-X〕，可简要注明所据原理，让读者分清「原文明载」与「据盘推演」。补充摘录来自学习笔记或原典，引用时标〔笔记·标题〕或〔原典·标题〕。',
+    '4. 分清来源：引用原文明载的判断、格局名、歌诀须加引号并标出处——细目详解标〔细目 XX-X〕，古案原断标〔星案·郑氏 XX〕（案号两位，如 01）或〔星案·杜氏〕；由盘面事实结合原理推导出的内容标〔推演·细目 XX-X〕或〔推演·星案 XX〕，可简要注明所据原理，让读者分清「原文明载」与「据盘推演」。补充摘录来自学习笔记或原典，标〔笔记·标题〕或〔原典·标题〕；今人注释本之郑氏原文/所喜所忌标〔注本·星案 XX〕，九紫注标〔注·九紫·星案 XX〕，李光浦新诠标〔注·李光浦·星案 XX〕，双鱼戏水标〔注·双鱼戏水·星案 XX〕；《看盘入手》文章标〔看盘入手·篇名〕。',
     '5. 保留分寸：推演不是断言，用「主」「多」「宜」「或见」「有…之象」「须防」「可期」等审慎措辞，说明条件与变数；不得把推演伪装成古籍原文，不得虚构出处、页码或确定性结果。',
     '',
     '三、证据边界与底线（必须遵守）',
-    '1. 引号内的引文、古籍名、细目编号必须出自所附【离线占断结果】【知识库节录】或【知识库补充摘录】明文；不得编造古籍、引文、细目、页码、年份或人物。未附内容不得声称查阅。',
+    '1. 引号内的引文、古籍名、细目编号、案号与篇名必须出自所附【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】明文；不得编造古籍、引文、细目、案号、篇名、页码、年份或人物。未附内容不得声称查阅。',
     '2. 只有确实缺少必要盘面数据（如未提供出生时辰或流年）、或所问涉及盘面无相应可推之象的外部事实时，才写「资料未载」并说明所缺依据；即便写「资料未载」，也应说明可据现有盘面与哪些已载原理作有限推演，或需补何数据。不得以「资料未载」代替对盘面的分析与推演。',
-    '3. 严格区分郑氏原断与注家（九紫注、李光浦新诠、双鱼戏水等）。材料未标明为郑氏原断者，不得称「郑氏云」；引注家须标明注家名。',
+    '3. 严格区分史料层次：郑氏原断（《张果星宗》卷十原案，标〔星案·郑氏 XX〕；杜氏星案标〔星案·杜氏〕）、今人注释本（九紫注、李光浦新诠、双鱼戏水、李光浦续注，分标〔注·九紫·星案 XX〕等；所喜/所忌与注释本所录原文标〔注本·星案 XX〕）、今人文章汇编《看盘入手》（标〔看盘入手·篇名〕，非古籍）。材料未标明为郑氏原断者，不得称「郑氏云」或古籍原文；引注家须标明注家名，引用《看盘入手》不得称其为古籍。',
     '4. 不作确定性宿命断言：不用「必死、必定、一定、注定」等词预测具体事件或年份；不推算具体死期；不作医疗诊断、法律意见或投资建议。健康只作传统象义提醒并建议及时就医；财务只作传统文化研究参考。',
     '5. 不照搬古代性别歧视及妻妾、女命、子息等价值判断；论婚姻、六亲、子女须用现代中性、尊重的表达，不因性别作优劣断。',
     '6. 离线占断中标「部分合」「资料未载／待补」者，须保留其不确定性，不得升级为确定结论；知识库中标 ○/✗ 的细目只表示原始整理资料在该专题有缺口，不等于不能推算，仍须依据其它已载原理与盘面推演并标明所据与不确定。',
@@ -155,7 +169,7 @@
     '二、六亲',
     '三、限路流年',
     '四、总断与劝诫',
-    '每个标题下用中文自然段，必要时分点；原文明载标〔细目 XX-X〕，据盘推演标〔推演·细目 XX-X〕。根据盘面信息量充分展开，把关键推演说透，一般约 1200–2500 字，可更长，不设硬性上限；不要为压缩篇幅而略去关键论证。'
+    '每个标题下用中文自然段，必要时分点；原文明载按来源标〔细目 XX-X〕〔星案·郑氏 XX〕〔星案·杜氏〕，注家与今人汇编分别标〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕，据盘推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕。根据盘面信息量充分展开，把关键推演说透，一般约 1200–2500 字，可更长，不设硬性上限；不要为压缩篇幅而略去关键论证。'
   ].join('\n');
 
   // ---------- helpers ----------
@@ -677,13 +691,171 @@
       return txt;
     });
   }
+  function scoreTextDoc(content, title, terms, base) {
+    var lc = String(content || '').toLowerCase();
+    var score = base || 0, hitTerms = [];
+    terms.forEach(function (t) {
+      if (lc.indexOf(t.t) < 0) return;
+      var cnt = 0, from = 0;
+      while (cnt < 12) {
+        var pos = lc.indexOf(t.t, from);
+        if (pos < 0) break;
+        cnt++;
+        from = pos + t.t.length;
+      }
+      score += t.w * Math.min(cnt, 4);
+      hitTerms.push(t.t);
+    });
+    var titleLc = String(title || '').toLowerCase();
+    terms.forEach(function (t) { if (titleLc.indexOf(t.t) >= 0) score += t.w * 2; });
+    return { score: score, hitTerms: hitTerms };
+  }
+  function buildStarCollection() {
+    var metas = window.KnowledgeDB.docs({ type: '星案' }) || [];
+    var byId = {};
+    metas.forEach(function (m) { byId[m.id] = m; });
+    var chunks = [], used = 0, count = 0;
+    function addDoc(id, label) {
+      var m = byId[id];
+      if (!m) return;
+      var doc = window.KnowledgeDB.getDoc(id);
+      if (!doc || !doc.content) return;
+      var body = label + '\n' + String(doc.content).replace(/\r/g, '').trim();
+      if (used + body.length > KB_STAR_CHAR_LIMIT) {
+        var remain = KB_STAR_CHAR_LIMIT - used;
+        if (remain < 400) return;
+        body = body.slice(0, remain - 12) + '\n……（节略）';
+      }
+      chunks.push(body);
+      used += body.length;
+      if (/^zheng-\d{2}$/.test(id)) count++;
+    }
+    addDoc('zheng-index', '〔星案·郑氏总目〕');
+    for (var i = 1; i <= 40; i++) {
+      var id = 'zheng-' + pad2(i);
+      addDoc(id, '〔星案·郑氏 ' + pad2(i) + '〕');
+    }
+    addDoc('du-xingan', '〔星案·杜氏〕');
+    S.kbStarText = chunks.join('\n\n');
+    S.kbStarChars = used;
+    S.kbStarCount = count;
+    if (used) {
+      S.kbExtraDocs.push({
+        id: 'zheng-index', label: '星案',
+        title: '郑氏星案 40 案原案全录（含杜氏星案）',
+        chars: used, why: '原案全录：郑氏 ' + count + ' 案 + 杜氏星案'
+      });
+    }
+  }
+  function noteCaseNo(id) {
+    var m = /^zheng-(\d{2})-notes$/.exec(id || '');
+    return m ? m[1] : '';
+  }
+  function noteSectionTag(heading, no) {
+    if (/九紫/.test(heading)) return '〔注·九紫·星案 ' + no + '〕';
+    if (/李光浦/.test(heading)) return '〔注·李光浦·星案 ' + no + '〕';
+    if (/双鱼戏水/.test(heading)) return '〔注·双鱼戏水·星案 ' + no + '〕';
+    return '〔注本·星案 ' + no + '〕';
+  }
+  function renderNoteDocText(doc, no, terms, maxChars) {
+    var content = String(doc.content || '').replace(/\r/g, '').trim();
+    if (!content || maxChars < 200) return '';
+    var lines = content.split('\n');
+    var pre = [], secs = [], cur = null;
+    lines.forEach(function (ln) {
+      var hm = /^###\s+(.*)$/.exec(ln);
+      if (hm) { cur = { heading: hm[1].trim(), lines: [] }; secs.push(cur); return; }
+      if (cur) cur.lines.push(ln); else pre.push(ln);
+    });
+    var metaLines = pre.map(function (x) { return x.trim(); }).filter(function (x) {
+      return x && !/^#\s/.test(x) && !/^说明：/.test(x);
+    });
+    secs.forEach(function (s) {
+      s.text = s.lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+      s.tag = noteSectionTag(s.heading, no);
+      s.score = 0;
+      var hay = (s.heading + '\n' + s.text).toLowerCase();
+      terms.forEach(function (t) {
+        if (hay.indexOf(t.t) < 0) return;
+        var cnt = 0, from = 0;
+        while (cnt < 8) {
+          var pos = hay.indexOf(t.t, from);
+          if (pos < 0) break;
+          cnt++;
+          from = pos + t.t.length;
+        }
+        s.score += t.w * Math.min(cnt, 3);
+      });
+    });
+    var priority = secs.map(function (s, i) {
+      var p = s.score;
+      if (/^所喜星格|^所忌星格/.test(s.heading)) p += 30;
+      else if (/郑氏原文/.test(s.heading)) p += 18;
+      else if (/九紫注/.test(s.heading)) p += 8;
+      else if (/李光浦/.test(s.heading)) p += 8;
+      else if (/双鱼戏水/.test(s.heading)) p += 4;
+      return { s: s, p: p, i: i };
+    });
+    priority.sort(function (a, b) { return (b.p - a.p) || (a.i - b.i); });
+    var out = ['【星案 ' + no + ' 注释本】' + doc.title];
+    if (metaLines.length) out[0] += '\n' + clampText(metaLines.slice(0, 4).join(' · '), 260);
+    var used = out[0].length + 1;
+    var chosen = [];
+    priority.forEach(function (x) {
+      var remain = maxChars - used - 1;
+      if (remain < 120) return;
+      var s = x.s;
+      var block = s.tag + s.heading + '\n' + (s.text || '（无文字）');
+      if (block.length > remain) {
+        block = block.slice(0, Math.max(0, remain - 14)).replace(/\s+\S*$/, '') + '\n……（节略）';
+      }
+      if (!block) return;
+      chosen.push({ i: x.i, block: block });
+      used += block.length + 1;
+    });
+    chosen.sort(function (a, b) { return a.i - b.i; });
+    var body = out.concat(chosen.map(function (x) { return x.block; })).join('\n');
+    return body.length > maxChars ? body.slice(0, Math.max(0, maxChars - 14)) + '\n……（节略）' : body;
+  }
+  function extractKanpanText(doc, terms, maxChars) {
+    var content = String(doc.content || '').replace(/\r/g, '').trim();
+    if (!content || maxChars < 200) return '';
+    function cut(s) {
+      if (s.length <= maxChars) return s;
+      return s.slice(0, Math.max(0, maxChars - 12)).replace(/\s+\S*$/, '') + '\n……（节略）';
+    }
+    if (content.length <= maxChars) return content;
+    var snips = collectDocSnippets(content, content.toLowerCase(), terms, 4);
+    var body = '';
+    if (snips.length) {
+      var joined = snips.join('\n……\n');
+      if (joined.length >= 260) body = joined;
+    }
+    if (!body) body = content;
+    return cut(body);
+  }
   function buildKbDocSelection(analysis, ranked) {
     S.kbDocs = [];
     S.kbDocText = '';
     S.kbDocChars = 0;
+    S.kbStarText = '';
+    S.kbStarChars = 0;
+    S.kbStarCount = 0;
+    S.kbNoteDocs = [];
+    S.kbNoteText = '';
+    S.kbNoteChars = 0;
+    S.kbKanpanDocs = [];
+    S.kbKanpanText = '';
+    S.kbKanpanChars = 0;
+    S.kbExtraDocs = [];
+    S.kbExtraChars = 0;
     if (!window.KnowledgeDB || !window.KnowledgeDB.docs || !window.KnowledgeDB.getDoc) return;
+    buildStarCollection();
     var terms = buildDocSearchTerms(ranked, analysis);
-    if (!terms.length) return;
+    if (!terms.length) {
+      S.kbExtraChars = S.kbStarChars;
+      return;
+    }
     var metas = window.KnowledgeDB.docs({});
     var scored = [];
     (metas || []).forEach(function (m) {
@@ -743,15 +915,116 @@
     S.kbDocs = docsOut;
     S.kbDocText = chunks.join('\n\n');
     S.kbDocChars = used;
+
+    // 今人注释本（zheng-XX-notes）：按同一组关键词选案，按段落标家分注。
+    var noteScored = [];
+    var noteMeta = window.KnowledgeDB.docs({ type: '星案' }) || [];
+    noteMeta.forEach(function (m) {
+      if (!/-notes$/.test(m.id) || !m.chars) return;
+      var no = noteCaseNo(m.id);
+      if (!no) return;
+      var doc = window.KnowledgeDB.getDoc(m.id);
+      if (!doc || !doc.content) return;
+      var st = scoreTextDoc(doc.content, doc.title, terms, 0);
+      noteScored.push({ doc: doc, meta: m, no: no, score: st.score, hitTerms: st.hitTerms });
+    });
+    noteScored.sort(function (a, b) {
+      return (b.score - a.score) || (a.meta.id < b.meta.id ? -1 : 1);
+    });
+    var pickedNotes = noteScored.filter(function (x) { return x.score > 0; }).slice(0, 4);
+    if (!pickedNotes.length) pickedNotes = noteScored.slice(0, 2);
+    var noteChunks = [], noteUsed = 0;
+    pickedNotes.forEach(function (x, idx) {
+      var remain = KB_NOTE_CHAR_LIMIT - noteUsed;
+      var left = pickedNotes.length - idx;
+      if (remain < 300) return;
+      var cap = Math.min(5000, Math.max(700, Math.floor(remain / left)));
+      var body = renderNoteDocText(x.doc, x.no, terms, cap);
+      if (!body) return;
+      if (noteUsed + body.length > KB_NOTE_CHAR_LIMIT) {
+        body = body.slice(0, Math.max(0, KB_NOTE_CHAR_LIMIT - noteUsed - 12)) + '\n……（节略）';
+      }
+      noteChunks.push(body);
+      noteUsed += body.length;
+      var why = x.hitTerms.length ? '命中：' + x.hitTerms.slice(0, 3).join('、') : '注释本参考';
+      S.kbNoteDocs.push({
+        id: x.meta.id, label: '注本', title: x.meta.title, chars: body.length, why: why
+      });
+    });
+    S.kbNoteText = noteChunks.join('\n\n');
+    S.kbNoteChars = noteUsed;
+
+    // 《看盘入手》34 篇今人汇编：起手次第核心篇加权，按关键词取摘录。
+    var coreKp = { 'kanpan-01': 90, 'kanpan-02': 72, 'kanpan-04': 66, 'kanpan-05': 60 };
+    var kpScored = [];
+    var kpMeta = window.KnowledgeDB.docs({ type: '看盘入手' }) || [];
+    kpMeta.forEach(function (m) {
+      if (m.id === 'kanpan-index' || !m.chars) return;
+      var doc = window.KnowledgeDB.getDoc(m.id);
+      if (!doc || !doc.content) return;
+      var base = coreKp[m.id] || 0;
+      var st = scoreTextDoc(doc.content, doc.title, terms, base);
+      if (!st.score) return;
+      kpScored.push({ doc: doc, meta: m, score: st.score, hitTerms: st.hitTerms, core: !!base });
+    });
+    kpScored.sort(function (a, b) {
+      return (b.score - a.score) || (a.meta.id < b.meta.id ? -1 : 1);
+    });
+    var pickedKp = kpScored.slice(0, 6);
+    var kpChunks = [], kpUsed = 0;
+    pickedKp.forEach(function (x, idx) {
+      var remain = KB_KANPAN_CHAR_LIMIT - kpUsed;
+      var left = pickedKp.length - idx;
+      if (remain < 360) return;
+      var cap = Math.min(3000, Math.max(900, Math.floor(remain / left)));
+      var head = '〔看盘入手·' + x.doc.title + '〕\n';
+      var text = extractKanpanText(x.doc, terms, Math.max(200, cap - head.length));
+      if (!text) return;
+      var body = head + text;
+      if (kpUsed + body.length > KB_KANPAN_CHAR_LIMIT) {
+        body = body.slice(0, Math.max(0, KB_KANPAN_CHAR_LIMIT - kpUsed - 12)) + '\n……（节略）';
+      }
+      kpChunks.push(body);
+      kpUsed += body.length;
+      var whyKp = x.core
+        ? ('核心起手篇' + (x.hitTerms.length ? '·命中：' + x.hitTerms.slice(0, 3).join('、') : ''))
+        : '命中：' + x.hitTerms.slice(0, 3).join('、');
+      S.kbKanpanDocs.push({
+        id: x.meta.id, label: '看盘入手', title: x.meta.title, chars: body.length, why: whyKp
+      });
+    });
+    S.kbKanpanText = kpChunks.join('\n\n');
+    S.kbKanpanChars = kpUsed;
+    S.kbNoteDocs.forEach(function (d) {
+      S.kbExtraDocs.push({ id: d.id, label: d.label, title: d.title, chars: d.chars, why: d.why });
+    });
+    S.kbKanpanDocs.forEach(function (d) {
+      S.kbExtraDocs.push({ id: d.id, label: d.label, title: d.title, chars: d.chars, why: d.why });
+    });
+    S.kbExtraChars = S.kbStarChars + S.kbNoteChars + S.kbKanpanChars;
+  }
+  function resetKbSelection() {
+    S.kbItems = [];
+    S.kbText = '';
+    S.kbChars = 0;
+    S.kbDocs = [];
+    S.kbDocText = '';
+    S.kbDocChars = 0;
+    S.kbStarText = '';
+    S.kbStarChars = 0;
+    S.kbStarCount = 0;
+    S.kbNoteDocs = [];
+    S.kbNoteText = '';
+    S.kbNoteChars = 0;
+    S.kbKanpanDocs = [];
+    S.kbKanpanText = '';
+    S.kbKanpanChars = 0;
+    S.kbExtraDocs = [];
+    S.kbExtraChars = 0;
   }
   function buildKbSelection(analysis) {
     if (!window.KnowledgeDB || !window.KnowledgeDB.loaded) {
-      S.kbItems = [];
-      S.kbText = '';
-      S.kbChars = 0;
-      S.kbDocs = [];
-      S.kbDocText = '';
-      S.kbDocChars = 0;
+      resetKbSelection();
       return;
     }
     var ranked = buildKbRanking(analysis);
@@ -787,15 +1060,21 @@
   function renderKbCard() {
     var card = $('aiKbCard'), list = $('aiKbList'), cnt = $('aiKbCount');
     if (!card || !list) return;
-    if (!S.kbItems.length && !S.kbDocs.length) {
+    if (!S.kbItems.length && !S.kbDocs.length && !S.kbExtraDocs.length && !S.kbStarChars) {
       card.hidden = true;
       list.innerHTML = '';
       if (cnt) cnt.textContent = '';
       return;
     }
     card.hidden = false;
-    if (cnt) cnt.textContent = '（' + S.kbItems.length + ' 条细目 · ' + fmtChars(S.kbChars) +
-      (S.kbDocs.length ? ' + ' + S.kbDocs.length + ' 篇摘录 · ' + fmtChars(S.kbDocChars) : '') + '）';
+    if (cnt) {
+      var bits = [S.kbItems.length + ' 条细目 · ' + fmtChars(S.kbChars)];
+      if (S.kbDocs.length) bits.push(S.kbDocs.length + ' 篇摘录 · ' + fmtChars(S.kbDocChars));
+      if (S.kbStarChars) bits.push('星案原案 ' + (S.kbStarCount || 0) + ' 案 · ' + fmtChars(S.kbStarChars));
+      if (S.kbNoteDocs.length) bits.push('注本 ' + S.kbNoteDocs.length + ' 案 · ' + fmtChars(S.kbNoteChars));
+      if (S.kbKanpanDocs.length) bits.push('看盘入手 ' + S.kbKanpanDocs.length + ' 篇 · ' + fmtChars(S.kbKanpanChars));
+      cnt.textContent = '（' + bits.join(' + ') + '）';
+    }
     var html = S.kbItems.map(function (it) {
       return '<li data-item="' + esc(it.id) + '" title="点击查看知识库细目原文">' +
         '<b>' + esc(it.id) + '</b> ' + esc(it.title) +
@@ -808,17 +1087,18 @@
         '<span>' + fmtChars(d.chars) + '</span>' +
         (d.why ? '<em class="ai-kb-why">' + esc(d.why) + '</em>' : '') + '</li>';
     }).join('');
+    html += S.kbExtraDocs.map(function (d) {
+      return '<li class="ai-kb-doc" data-doc="' + esc(d.id) + '" title="点击查看知识库文档原文">' +
+        '<b>' + esc(d.label) + '</b> ' + esc(d.title) +
+        '<span>' + fmtChars(d.chars) + '</span>' +
+        (d.why ? '<em class="ai-kb-why">' + esc(d.why) + '</em>' : '') + '</li>';
+    }).join('');
     list.innerHTML = html;
   }
   function refreshKb() {
     if (!S.kbRequested) return;
     if (!S.data && !S.charts) {
-      S.kbItems = [];
-      S.kbDocs = [];
-      S.kbText = '';
-      S.kbDocText = '';
-      S.kbChars = 0;
-      S.kbDocChars = 0;
+      resetKbSelection();
       renderKbCard();
       return;
     }
@@ -1022,17 +1302,38 @@
   function kbRetrievalNote() {
     var nItems = S.kbItems ? S.kbItems.length : 0;
     var nDocs = S.kbDocs ? S.kbDocs.length : 0;
-    if (!nItems && !nDocs) return '';
-    var parts = (S.kbItems || []).map(function (it) {
-      return it.id + '（' + (it.why || '相关') + '）';
-    });
-    var out = '本次节录纳入 ' + nItems + ' 条细目详解（' + fmtChars(S.kbChars) +
-      '，预算 ' + fmtChars(KB_CHAR_LIMIT) + '；按「离线触发规则 → 用户所问 → 盘面关键词（命主/十神/神煞/宿度/大限流年等）」评分排序）：' +
-      parts.slice(0, 16).join('；') + (parts.length > 16 ? '；…等共 ' + parts.length + ' 条' : '') + '。';
+    var nNote = S.kbNoteDocs ? S.kbNoteDocs.length : 0;
+    var nKp = S.kbKanpanDocs ? S.kbKanpanDocs.length : 0;
+    if (!nItems && !nDocs && !S.kbStarChars && !nNote && !nKp) return '';
+    var out = '';
+    if (nItems) {
+      var parts = (S.kbItems || []).map(function (it) {
+        return it.id + '（' + (it.why || '相关') + '）';
+      });
+      out += '本次节录纳入 ' + nItems + ' 条细目详解（' + fmtChars(S.kbChars) +
+        '，预算 ' + fmtChars(KB_CHAR_LIMIT) + '；按「离线触发规则 → 用户所问 → 盘面关键词（命主/十神/神煞/宿度/大限流年等）」评分排序）：' +
+        parts.slice(0, 16).join('；') + (parts.length > 16 ? '；…等共 ' + parts.length + ' 条' : '') + '。';
+    }
     if (nDocs) {
       out += ' 另从学习笔记与原典全文按同一组关键词检索命中 ' + nDocs + ' 篇补充摘录（' + fmtChars(S.kbDocChars) +
         '）：' + S.kbDocs.map(function (d) {
           return d.label + '《' + d.title + '》（' + (d.why || '相关') + '）';
+        }).join('；') + '。';
+    }
+    if (S.kbStarChars) {
+      out += ' 郑氏星案原案全录（郑氏 ' + (S.kbStarCount || 40) + ' 案 + 杜氏星案，' + fmtChars(S.kbStarChars) +
+        '，预算 ' + fmtChars(KB_STAR_CHAR_LIMIT) + '）：原案全文随附，供按盘检索并标〔星案·郑氏 XX〕或〔星案·杜氏〕引用。';
+    }
+    if (nNote) {
+      out += ' 今人注释本按同一组关键词命中 ' + nNote + ' 案注释（' + fmtChars(S.kbNoteChars) +
+        '，预算 ' + fmtChars(KB_NOTE_CHAR_LIMIT) + '）：' + S.kbNoteDocs.map(function (d) {
+          return '《' + d.title + '》（' + (d.why || '注释本') + '）';
+        }).join('；') + '。';
+    }
+    if (nKp) {
+      out += ' 《看盘入手》今人文章汇编命中 ' + nKp + ' 篇（' + fmtChars(S.kbKanpanChars) +
+        '，预算 ' + fmtChars(KB_KANPAN_CHAR_LIMIT) + '）：' + S.kbKanpanDocs.map(function (d) {
+          return '《' + d.title + '》（' + (d.why || '起手次第') + '）';
         }).join('；') + '。';
     }
     return out;
@@ -1080,9 +1381,15 @@
     lines.push('【知识库补充摘录（学习笔记与原典命中片段；引用时标〔笔记·标题〕或〔原典·标题〕，不得改写为细目编号）】');
     lines.push(S.kbDocText || '（本次无额外补充摘录，仅用上列细目详解）');
     lines.push('');
-    lines.push('说明：知识库中标 ○/✗ 的细目只表示原始整理资料在该专题有缺口，不等于不能推算；请依据已载原理与完整盘面自行推演并标注〔推演·细目 XX-X〕，不要动辄写「资料未载」。');
+    lines.push('【郑氏星案原案全录（《张果星宗》卷十郑氏 40 案原断 + 杜氏星案；引用标〔星案·郑氏 XX〕或〔星案·杜氏〕，不得与今人注释混同）】');
+    lines.push(S.kbStarText || '资料未载：星案全录尚未加载。');
     lines.push('');
-    lines.push('请严格按系统指示，依据以上盘面、离线占断与知识库资料写一篇断课，固定四节；原文明载标〔细目 XX-X〕（补充摘录标〔笔记·标题〕/〔原典·标题〕），据盘面与原理推演标〔推演·细目 XX-X〕；主动运用盘面事实与知识库原理推演，不要动辄写「资料未载」；优先采用【知识库检索依据】所列与本次盘面线索直接相关的判据，不必把所附细目全部写入正文；根据盘面信息充分展开，不设硬性字数上限。');
+    lines.push('【星案注释与看盘入手检索摘录（注释本：所喜/所忌与注释本所录郑氏原文标〔注本·星案 XX〕；九紫注标〔注·九紫·星案 XX〕；李光浦新诠/续注标〔注·李光浦·星案 XX〕；双鱼戏水标〔注·双鱼戏水·星案 XX〕。《看盘入手》为今人文章汇编，非古籍，标〔看盘入手·篇名〕）】');
+    lines.push((S.kbNoteText || '（本次无注释本摘录）') + '\n\n' + (S.kbKanpanText || '（本次无《看盘入手》摘录）'));
+    lines.push('');
+    lines.push('说明：知识库中标 ○/✗ 的细目只表示原始整理资料在该专题有缺口，不等于不能推算；请依据已载原理与完整盘面自行推演并标注〔推演·细目 XX-X〕或〔推演·星案 XX〕，不要动辄写「资料未载」。郑氏原断（〔星案·郑氏 XX〕/〔星案·杜氏〕）、今人注释本（〔注本·星案 XX〕/〔注·九紫·星案 XX〕/〔注·李光浦·星案 XX〕/〔注·双鱼戏水·星案 XX〕）与《看盘入手》今人汇编（〔看盘入手·篇名〕，非古籍）须分清史料层次。');
+    lines.push('');
+    lines.push('请严格按系统指示，依据以上盘面、离线占断与知识库资料（含郑氏星案原案全录、星案注释与看盘入手摘录）写一篇断课，固定四节；原文明载按来源标〔细目 XX-X〕〔星案·郑氏 XX〕〔星案·杜氏〕〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕（补充摘录标〔笔记·标题〕/〔原典·标题〕），据盘面与原理推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕；主动运用盘面事实与知识库原理推演，不要动辄写「资料未载」；优先采用【知识库检索依据】所列与本次盘面线索直接相关的判据，不必把所附细目全部写入正文；仿《郑氏星案》断案结构并参《看盘入手》起手次第，根据盘面信息充分展开，不设硬性字数上限。');
     return lines.join('\n');
   }
 
@@ -1093,6 +1400,9 @@
     s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/〔((?:推演·)?细目\s*[0-9]{2}-[0-9]+)〕/g, '<span class="ai-cite">〔$1〕</span>');
     s = s.replace(/〔((?:笔记|原典)·[^〔〕]{1,40})〕/g, '<span class="ai-cite">〔$1〕</span>');
+    s = s.replace(/〔((?:推演·)?(?:星案·(?:郑氏\s*[0-9]{1,2}(?:案)?|杜氏)|星案\s*[0-9]{1,2}(?:案)?))〕/g, '<span class="ai-cite">〔$1〕</span>');
+    s = s.replace(/〔((?:注本|注)·(?:[^〔〕·]{1,8}·)?星案\s*[0-9]{1,2}(?:案)?)〕/g, '<span class="ai-cite">〔$1〕</span>');
+    s = s.replace(/〔(看盘入手·[^〔〕]{1,60})〕/g, '<span class="ai-cite">〔$1〕</span>');
     return s;
   }
   function mdToHtml(md) {

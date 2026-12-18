@@ -236,7 +236,7 @@
       });
     }
     var docTypes = [];
-    if (type === 'all') docTypes = ['纲要', '总索引', '纲目详解', '学习笔记', '原文'];
+    if (type === 'all') docTypes = ['纲要', '总索引', '纲目详解', '学习笔记', '原文', '星案', '看盘入手'];
     else if (type === '细目' || type === '术语') docTypes = [];
     else docTypes = [type];
     if (docTypes.length) {
@@ -323,9 +323,12 @@
   function renderDocsView() {
     var el = $('dbDocs');
     if (!el) return;
-    var order = { '纲要': 1, '总索引': 2, '纲目详解': 3, '学习笔记': 4, '原文': 5 };
+    var order = { '纲要': 1, '总索引': 2, '纲目详解': 3, '学习笔记': 4, '原文': 5, '星案': 6, '看盘入手': 7 };
+    var typeFilter = (S.type && S.type !== 'all' && S.type !== '细目' && S.type !== '术语') ? S.type : '';
     var list = S.docs.filter(function (d) {
-      return !S.part || d.part === S.part;
+      if (S.part && d.part !== S.part) return false;
+      if (typeFilter && d.type !== typeFilter) return false;
+      return true;
     }).slice().sort(function (a, b) {
       return (a.part - b.part) || ((order[a.type] || 9) - (order[b.type] || 9));
     });
@@ -381,6 +384,7 @@
       'KnowledgeDB.getPart(5)                          // 按板块取细目\n' +
       'KnowledgeDB.search("洞微大限", {part: 5})       // 全文检索\n' +
       'KnowledgeDB.getDoc("detail-05")                 // 取原始文档（含 markdown 全文）\n' +
+      'KnowledgeDB.docs({type:"星案"})                 // 按类型列文档（另有 看盘入手）\n' +
       'KnowledgeDB.glossary("天官")                    // 术语速查</pre>' +
       '<div class="db-api-btns">' +
       '<button class="mini" data-api="stats">查看 stats()</button>' +
@@ -719,7 +723,7 @@
         x.classList.toggle('on', x === b);
       });
       if (S.query) renderResults();
-      if (S.view === 'outline' && !S.query) renderView();
+      if (!S.query && (S.view === 'outline' || S.view === 'docs')) renderView();
     });
     var partSel = $('dbPart');
     if (partSel) partSel.addEventListener('change', function () {
