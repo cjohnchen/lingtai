@@ -465,13 +465,22 @@
     var mode = S.data && S.data.meta && S.data.meta.zodiacMode;
     return [mode === 'sidereal' ? 'sidereal' : 'tropical'];
   }
+  function pad2n(n) { return n < 10 ? '0' + n : String(n); }
+  function fmtDegCtx(raw) {
+    if (!raw) return '';
+    var s = String(raw).trim();
+    var m = /^(\d+)\s*([\u4e00-\u9fff])([木金土日月火水])(?:(\d+)['\u2032]?(\d+)?)?/.exec(s);
+    if (!m) return s;
+    var deg = parseInt(m[1], 10);
+    var min = m[4] ? parseInt(m[4], 10) : 0;
+    var sec = m[5] != null ? parseInt(m[5], 10) : 0;
+    return m[2] + m[3] + ' ' + deg + '\u00b0' + pad2n(min) + '\u2032' + pad2n(sec) + '\u2033';
+  }
   function fmtXiuCtx(x) {
     if (!x || !x.name) return '—';
     var s = x.name + (x.element || '');
     if (x.deg != null) {
-      s += x.deg + '°';
-      if (x.min != null) s += x.min + "'";
-      if (x.sec != null) s += x.sec + '"';
+      s += ' ' + x.deg + '\u00b0' + pad2n(x.min || 0) + '\u2032' + pad2n(x.sec || 0) + '\u2033';
     }
     return s;
   }
@@ -486,7 +495,10 @@
   function fmtPlanetCtx(p) {
     if (!p) return '—';
     var s = p.name + '落' + (p.house ? (p.house.branch + '·' + p.house.name) : '—');
-    if (p.xiu) s += '，躔' + p.xiu;
+    var pal = fmtDegCtx(p.palace);
+    var xiu = fmtDegCtx(p.xiu);
+    if (pal) s += '，宫度' + pal;
+    if (xiu) s += '，宿度' + xiu;
     if (p.state) s += '，' + p.state;
     return s;
   }
@@ -522,12 +534,14 @@
       var meta = raw.meta || {};
       var pat = raw.patterns || {};
       if (!ctx) return;
+      var lifePalace = fmtDegCtx(meta.life && meta.life.palace);
+      var selfPalace = fmtDegCtx(meta.self && meta.self.palace);
       html += '<div class="ai-chart-block">';
       html += '<h4>' + esc(CHART_LABEL[mode]) + '<em>' + esc(meta.zodiac || (mode === 'sidereal' ? '赤道恒星制' : '黄道今宿制')) + '</em></h4>';
       html += '<div class="ai-chart-kv">';
-      html += '<span class="k">命宫</span><span class="v">' + esc(fmtHouseCtx(ctx.lifeHouse)) + '；宫主 ' + esc(ctx.lifeLord || '—') + '</span>';
+      html += '<span class="k">命宫</span><span class="v">' + esc(fmtHouseCtx(ctx.lifeHouse)) + (lifePalace ? '；宫度 ' + esc(lifePalace) : '') + '；宫主 ' + esc(ctx.lifeLord || '—') + '</span>';
       html += '<span class="k">命度</span><span class="v">' + esc(fmtXiuCtx(ctx.lifeXiu)) + '；命度主 ' + esc(ctx.lifeDegreeLord || '—') + '</span>';
-      html += '<span class="k">身宫</span><span class="v">' + esc(fmtHouseCtx(ctx.selfHouse)) + '；身度 ' + esc(fmtXiuCtx(ctx.selfXiu)) + '（主 ' + esc(ctx.selfDegreeLord || '—') + '）；身主月' + (ctx.bodyLordStar ? '落' + esc(ctx.bodyLordStar.house ? ctx.bodyLordStar.house.branch + '·' + ctx.bodyLordStar.house.name : '—') : '—') + '</span>';
+      html += '<span class="k">身宫</span><span class="v">' + esc(fmtHouseCtx(ctx.selfHouse)) + (selfPalace ? '；宫度 ' + esc(selfPalace) : '') + '；身度 ' + esc(fmtXiuCtx(ctx.selfXiu)) + '（主 ' + esc(ctx.selfDegreeLord || '—') + '）；身主' + esc(fmtPlanetCtx(ctx.bodyLordStar)) + '</span>';
       html += '<span class="k">天官</span><span class="v">' + esc(ctx.tianGuanStarName || '—') + '（年干' + esc(ctx.yearGan || '—') + '正官所化）；文星 ' + esc(ctx.wenXing || '—') + '；魁星 ' + esc(ctx.kuiXing || '—') + '</span>';
       html += '<span class="k">格局</span><span class="v">吉：' + esc((pat.good || []).join('、') || '无') + '；凶：' + esc((pat.bad || []).join('、') || '无') + '</span>';
       html += '<span class="k">大限</span><span class="v">' + esc(fmtLimitCur(lim)) + '；限度 ' + esc((meta.limitNow && meta.limitNow.text) || '—') + '</span>';
@@ -536,7 +550,13 @@
       }
       html += '</div>';
       var pl = (ctx.planetList || []).map(function (p) {
-        return '<b>' + esc(p.name) + '</b>' + esc((p.house ? p.house.branch + '·' + p.house.name : '—') + (p.xiu ? ' ' + p.xiu : '') + (p.state ? ' ' + p.state : ''));
+        var bits = '<b>' + esc(p.name) + '</b>' + esc(p.house ? p.house.branch + '·' + p.house.name : '—');
+        var pal = fmtDegCtx(p.palace);
+        var xiu = fmtDegCtx(p.xiu);
+        if (pal) bits += ' 宫度 ' + esc(pal);
+        if (xiu) bits += ' 宿度 ' + esc(xiu);
+        if (p.state) bits += ' ' + esc(p.state);
+        return bits;
       }).join('；');
       if (pl) html += '<div class="ai-planets">' + pl + '</div>';
       html += '</div>';
@@ -1679,10 +1699,12 @@
       var meta = raw.meta || {};
       if (!ctx) return;
       lines.push('■ ' + CHART_LABEL[mode] + '（' + (meta.zodiac || (mode === 'sidereal' ? '赤道恒星制' : '黄道今宿制')) + '）');
-      lines.push('- 命宫：' + fmtHouseCtx(ctx.lifeHouse) + '；命宫主：' + (ctx.lifeLord || '—') +
+      var lifePalace = fmtDegCtx(meta.life && meta.life.palace);
+      var selfPalace = fmtDegCtx(meta.self && meta.self.palace);
+      lines.push('- 命宫：' + fmtHouseCtx(ctx.lifeHouse) + (lifePalace ? '；宫度：' + lifePalace : '') + '；命宫主：' + (ctx.lifeLord || '—') +
         '；命度：' + fmtXiuCtx(ctx.lifeXiu) + '（命度主 ' + (ctx.lifeDegreeLord || '—') + '）');
-      lines.push('- 身宫：' + fmtHouseCtx(ctx.selfHouse) + '；身度：' + fmtXiuCtx(ctx.selfXiu) +
-        '（身度主 ' + (ctx.selfDegreeLord || '—') + '）；身主月：' +
+      lines.push('- 身宫：' + fmtHouseCtx(ctx.selfHouse) + (selfPalace ? '；宫度：' + selfPalace : '') + '；身度：' + fmtXiuCtx(ctx.selfXiu) +
+        '（身度主 ' + (ctx.selfDegreeLord || '—') + '）；身主：' +
         fmtPlanetCtx(ctx.bodyLordStar));
       lines.push('- 年干：' + (ctx.yearGan || '—') + ' → 天官 ' + (ctx.tianGuanStarName || '—') +
         '、文星 ' + (ctx.wenXing || '—') + '、魁星 ' + (ctx.kuiXing || '—'));
@@ -1698,8 +1720,11 @@
         if (p.status && p.status.length) tags.push(p.status.join('/'));
         if (p.huayao && p.huayao.length) tags.push('化曜:' + p.huayao.join('/'));
         if (p.shensha && p.shensha.length) tags.push('神煞:' + p.shensha.slice(0, 8).join('/'));
+        var pal = fmtDegCtx(p.palace);
+        var xiu = fmtDegCtx(p.xiu);
         return p.name + ' ' + (h.branch || '—') + '·' + (h.name || '—') +
-          (p.xiu ? ' 躔' + p.xiu : '') + (tags.length ? '（' + tags.join('，') + '）' : '');
+          (pal ? ' 宫度' + pal : '') + (xiu ? ' 宿度' + xiu : '') +
+          (tags.length ? '（' + tags.join('，') + '）' : '');
       });
       lines.push('- 十一曜：' + pl.join('；'));
       var sm = window.MoiraInterpret && window.MoiraInterpret._starMood ? window.MoiraInterpret._starMood(ctx) : null;
@@ -1779,7 +1804,7 @@
             '，生日换限' + (lim.xx && lim.xx.age != null ? '，小限岁 ' + lim.xx.age : '') + '）：');
           lines.push('  1层 本命小限宫星体：' + ((lim.xxNatalOrbit || []).map(fmtLxStar).join('、') || '无'));
           lines.push('  2层 本命小限宫主（年主星）' + (lim.xxLord || '—') + '（' + (lim.xxLordElem || '—') + '）' +
-            (lim.xxLordNatal ? '本命在 ' + lim.xxLordNatal.branch + '·' + (lim.xxLordNatal.houseName || '—') + (lim.xxLordNatal.xiu ? '，躔' + lim.xxLordNatal.xiu : '') : '本命未见') +
+            (lim.xxLordNatal ? '本命在 ' + lim.xxLordNatal.branch + '·' + (lim.xxLordNatal.houseName || '—') + (fmtDegCtx(lim.xxLordNatal.xiu) ? '，宿度' + fmtDegCtx(lim.xxLordNatal.xiu) : '') : '本命未见') +
             '；同宫/对宫/三合：' + ((lim.xxLordNatalStars || []).map(fmtLxStar).join('、') || '无') +
             '；原局克星：' + ((lim.xxLordHarmNatalText || []).join('、') || '无') +
             '；印救：' + ((lim.xxLordNatalSupport || []).map(function (x) { return x.name + '（' + x.elem + '）'; }).join('、') || '无') +
@@ -1789,7 +1814,7 @@
             ((lim.xxSupportBroken && lim.xxSupportBroken.length) ? '；印救受克:' + lim.xxSupportBroken.join('、') : ''));
           if (lim.nowXxLord) {
             lines.push('  5层 流年小限主' + lim.xxLord + '（' + lim.xxLordElem + '）在 ' + lim.nowXxLord.branch + (lim.nowXxLord.houseName ? '·' + lim.nowXxLord.houseName : '') +
-              (lim.nowXxLord.xiu ? '，躔' + lim.nowXxLord.xiu : '') +
+              (fmtDegCtx(lim.nowXxLord.xiu) ? '，宿度' + fmtDegCtx(lim.nowXxLord.xiu) : '') +
               '；流年同宫/对宫/三合：' + ((lim.nowXxLordOrbit || []).map(fmtLxStar).join('、') || '无') +
               '；原局同宫/对宫/三合：' + ((lim.nowXxLordNatalOrbit || []).map(fmtLxStar).join('、') || '无'));
           } else {
