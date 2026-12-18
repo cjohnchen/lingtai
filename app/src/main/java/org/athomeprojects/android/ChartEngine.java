@@ -569,12 +569,34 @@ public class ChartEngine {
                 if (nowPoles != null && nowPoles.length > ChartData.YEAR_POLE
                         && nowPoles[ChartData.YEAR_POLE] != null)
                     meta.put("taiSui", nowPoles[ChartData.YEAR_POLE]);
-                double smallLon = norm(life + (age - 1) * 30.0);
+                // 小限按生日换限：生日之前仍守上一宫，生日（含时刻）之后才进一宫；
+                // 不按公历元旦切换。nowAge 仍为虚岁，小限岁另记 xiaoAge。
+                int xiaoAge = age;
+                boolean beforeBirthday = false;
+                if (nowDay[1] < birthDay[1]) {
+                    beforeBirthday = true;
+                } else if (nowDay[1] == birthDay[1]) {
+                    if (nowDay[2] < birthDay[2]) {
+                        beforeBirthday = true;
+                    } else if (nowDay[2] == birthDay[2]) {
+                        int nowMin = (nowDay.length > 3 ? nowDay[3] : 0) * 60
+                                + (nowDay.length > 4 ? nowDay[4] : 0);
+                        int birthMin = (birthDay.length > 3 ? birthDay[3] : 0) * 60
+                                + (birthDay.length > 4 ? birthDay[4] : 0);
+                        if (nowMin < birthMin)
+                            beforeBirthday = true;
+                    }
+                }
+                if (beforeBirthday && xiaoAge > 1)
+                    xiaoAge--;
+                double smallLon = norm(life + (xiaoAge - 1) * 30.0);
                 Map<String, Object> xm = new LinkedHashMap<>();
                 int sb = branchIndex(smallLon);
                 xm.put("lon", smallLon);
                 xm.put("branch", zodiac[sb]);
                 xm.put("branchIndex", sb);
+                xm.put("age", xiaoAge);
+                xm.put("birthdayBased", true);
                 meta.put("xiaoXian", xm);
                 try {
                     int[] nowLunar = (int[]) cf("now_lunar_date");

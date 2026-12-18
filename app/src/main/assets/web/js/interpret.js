@@ -30,6 +30,7 @@
   var DOC_TIANGUAN = 'raw-03-天官五星-和谐版-';
   var DOC_KANPAN_QIANGRUO = '七政四余理法篇——论强弱';
   var DOC_KANPAN_NUPU = '七政四余之入手篇——论十二宫所守拱照活变看法';
+  var DOC_XIAOXIAN_ARTICLE = 'raw-05-看小限法在七政四余中的深入应用-虚中之行';
   var OPP = {
     '子': '午', '午': '子', '丑': '未', '未': '丑', '寅': '申', '申': '寅',
     '卯': '酉', '酉': '卯', '辰': '戌', '戌': '辰', '巳': '亥', '亥': '巳'
@@ -150,6 +151,9 @@
     var out = { t: t, item: item, doc: doc || ('detail-' + String(item || '').slice(0, 2)) };
     if (title) out.title = title;
     return out;
+  }
+  function xq(t, item) {
+    return q(t, item, DOC_XIAOXIAN_ARTICLE, '看小限法在七政四余中的深入应用');
   }
   function tenGodOf(selfStem, targetStem) {
     var a = STEM_INFO[selfStem], b = STEM_INFO[targetStem];
@@ -752,6 +756,30 @@
     };
   }
 
+  function starWuXing(name) {
+    return STAR_MOOD_ELEM[name] || starElement(name);
+  }
+  function elemRelation(selfElem, otherElem) {
+    if (!selfElem || !otherElem) return '';
+    if (selfElem === otherElem) return '比和';
+    if (KE[otherElem] === selfElem) return '克我（官杀）';
+    if (KE[selfElem] === otherElem) return '我克（财）';
+    if (GEN[otherElem] === selfElem) return '生我（印）';
+    if (GEN[selfElem] === otherElem) return '我生（食伤）';
+    return '';
+  }
+  function lonGapDeg(a, b) {
+    if (a == null || b == null) return null;
+    var d = Math.abs(a - b) % 360;
+    return d > 180 ? 360 - d : d;
+  }
+  function spherePos(centerBranch, branch) {
+    if (!centerBranch || !branch) return '';
+    if (branch === centerBranch) return '本宫';
+    if (opp(centerBranch) === branch) return '对宫';
+    if (sanhe(centerBranch, branch)) return '三合';
+    return '';
+  }
   function buildLimitCtx(ctx, data) {
     var meta = data.meta || {};
     var nowDate = meta.nowDate || (data.input && data.input.now) || '';
@@ -787,11 +815,15 @@
     }
     var xx = meta.xiaoXian || {};
     var yx = meta.yueXian || {};
-    var xxHouse = ctx.housesByBranch[xx.branch] || null;
+    var xxBranch = xx.branch || '';
+    var xxHouse = ctx.housesByBranch[xxBranch] || null;
     var yxHouse = ctx.housesByBranch[yx.branch] || null;
+    var nowRaw = (data.nowPlanets && data.nowPlanets.length) ? data.nowPlanets : (ctx.nowPlanets || []);
+    var hasNow = !!(data.hasNow || nowRaw.length || nowDate);
     var nowStarsInLimit = [];
-    (data.nowPlanets || []).forEach(function (p) {
-      if (cur && (p.branch === cur.branch || p.houseIndex === (house && house.index))) {
+    nowRaw.forEach(function (p) {
+      var pb = p.branch || (p.house && p.house.branch) || '';
+      if (cur && (pb === cur.branch || p.houseIndex === (house && house.index))) {
         nowStarsInLimit.push(p.name);
       }
     });
@@ -799,6 +831,166 @@
     if (cur && nowDate && cur.startDate && String(cur.startDate).slice(0, 4) === String(nowDate).slice(0, 4)) {
       changeFirstYear = true;
     }
+
+    // ---- 小限法五层流星（今人文章《看小限法在七政四余中的深入应用》） ----
+    var lifeElem = starWuXing(ctx.lifeDegreeLord || ctx.lifeLord || '');
+    var xxLord = xxHouse ? (xxHouse.element || xxHouse.ruler || '') : '';
+    var xxLordElem = starWuXing(xxLord);
+    var xxLordNatal = xxLord ? (ctx.planetsByName[xxLord] || null) : null;
+    var xxNatalOrbit = [];
+    if (xxBranch) {
+      (ctx.planetList || []).forEach(function (p) {
+        var pos = spherePos(xxBranch, p.branch);
+        if (!pos) return;
+        var pe = starWuXing(p.name);
+        xxNatalOrbit.push({
+          name: p.name, branch: p.branch, houseName: p.house ? p.house.name : '',
+          pos: pos, elem: pe, xiu: p.xiu || '', state: p.state || '',
+          relLife: elemRelation(lifeElem, pe)
+        });
+      });
+    }
+    var xxLordNatalStars = [];
+    if (xxLordNatal && xxLordNatal.branch) {
+      (ctx.planetList || []).forEach(function (p) {
+        if (p.name === xxLord) return;
+        var pos = spherePos(xxLordNatal.branch, p.branch);
+        if (!pos) return;
+        var pe = starWuXing(p.name);
+        xxLordNatalStars.push({
+          name: p.name, branch: p.branch, houseName: p.house ? p.house.name : '',
+          pos: pos, elem: pe, xiu: p.xiu || '',
+          relLord: elemRelation(xxLordElem, pe)
+        });
+      });
+    }
+    var xxLordNatalHarm = xxLordNatalStars.filter(function (x) { return x.relLord.indexOf('克我') === 0; });
+    var xxLordNatalSupport = xxLordNatalStars.filter(function (x) { return x.relLord.indexOf('生我') === 0; });
+
+    var nowList = [];
+    nowRaw.forEach(function (p) {
+      var pb = p.branch || (p.house && p.house.branch) || '';
+      var hn = (p.house && p.house.name) || (ctx.housesByBranch[pb] && ctx.housesByBranch[pb].name) || '';
+      nowList.push({
+        name: p.name, branch: pb, houseName: hn, lon: p.lon, xiu: p.xiu || '',
+        elem: starWuXing(p.name), state: p.state || ''
+      });
+    });
+    function nowHarmsOnNatal(nowStar, natalList, targetBranch, targetElement, label) {
+      var out = [];
+      var pe = nowStar.elem;
+      if (targetElement && KE[pe] === targetElement) out.push('克' + label);
+      natalList.forEach(function (n) {
+        if (n.name === nowStar.name) return;
+        if (KE[pe] === n.elem) out.push('克原局' + n.name + '（' + n.elem + '）');
+      });
+      return out;
+    }
+    function exactNote(nowStar, natalStar) {
+      if (!natalStar) return '';
+      if (nowStar.lon == null || natalStar.lon == null) return '';
+      var g = lonGapDeg(nowStar.lon, natalStar.lon);
+      if (g != null && g <= 1) return '精准会合';
+      var od = lonDiff180(nowStar.lon, natalStar.lon);
+      if (od != null && od <= 1) return '精准对冲';
+      if (g != null && g <= 5) return '近距离（约' + g.toFixed(1) + '°）';
+      return '';
+    }
+    var nowInXx = [];
+    if (xxBranch) {
+      nowList.forEach(function (n) {
+        var pos = spherePos(xxBranch, n.branch);
+        if (!pos) return;
+        var harms = [];
+        if (lifeElem && KE[n.elem] === lifeElem) harms.push('克命度主' + lifeElem + '（官杀）');
+        xxNatalOrbit.forEach(function (nn) {
+          if (nn.name === n.name) return;
+          if (KE[n.elem] === nn.elem) harms.push('克原局' + nn.name + '（' + nn.elem + '）');
+        });
+        nowInXx.push({
+          name: n.name, branch: n.branch, houseName: n.houseName, pos: pos,
+          elem: n.elem, xiu: n.xiu, relLife: elemRelation(lifeElem, n.elem),
+          harms: harms
+        });
+      });
+    }
+    var nowAroundXxLord = [];
+    if (xxLordNatal && xxLordNatal.branch) {
+      nowList.forEach(function (n) {
+        var pos = spherePos(xxLordNatal.branch, n.branch);
+        if (!pos) return;
+        var harms = [];
+        if (xxLordElem && KE[n.elem] === xxLordElem) harms.push('克本命小限主' + xxLord + '（' + xxLordElem + '）');
+        xxLordNatalSupport.forEach(function (sp) {
+          if (KE[n.elem] === sp.elem) harms.push('克原局印星' + sp.name + '（' + sp.elem + '）');
+        });
+        nowAroundXxLord.push({
+          name: n.name, branch: n.branch, houseName: n.houseName, pos: pos,
+          elem: n.elem, xiu: n.xiu, relLord: elemRelation(xxLordElem, n.elem),
+          harms: harms, exact: exactNote(n, xxLordNatal)
+        });
+      });
+    }
+    var xxSupportBroken = [];
+    if (xxLordNatal && xxLordNatal.branch) {
+      nowList.forEach(function (n) {
+        xxLordNatalSupport.forEach(function (sp) {
+          if (KE[n.elem] === sp.elem) {
+            var pos = spherePos(xxLordNatal.branch, n.branch);
+            if (pos) xxSupportBroken.push(n.name + '（' + n.elem + '，' + pos + '）克原局印星' + sp.name + '（' + sp.elem + '）');
+          }
+        });
+      });
+    }
+    var xxLordHarmNatalText = xxLordNatalHarm.map(function (x) {
+      return x.name + '（' + x.elem + '，' + x.branch + '·' + x.houseName + '·' + x.pos + '）';
+    });
+    var xxLordHarmNowText = [];
+    nowAroundXxLord.forEach(function (n) {
+      n.harms.forEach(function (h) { xxLordHarmNowText.push(n.name + '（' + n.pos + '）' + h); });
+    });
+
+    var nowXxLord = null;
+    var nowXxLordOrbit = [];
+    var nowXxLordNatalOrbit = [];
+    if (xxLord) {
+      for (var k = 0; k < nowList.length; k++) {
+        if (nowList[k].name === xxLord) { nowXxLord = nowList[k]; break; }
+      }
+      if (nowXxLord && nowXxLord.branch) {
+        nowList.forEach(function (n) {
+          if (n.name === xxLord) return;
+          var pos = spherePos(nowXxLord.branch, n.branch);
+          if (!pos) return;
+          var harms = [];
+          if (xxLordElem && KE[n.elem] === xxLordElem) harms.push('克流年小限主' + xxLord + '（' + xxLordElem + '）');
+          nowXxLordOrbit.push({
+            name: n.name, branch: n.branch, houseName: n.houseName, pos: pos,
+            elem: n.elem, xiu: n.xiu, relLord: elemRelation(xxLordElem, n.elem),
+            harms: harms, exact: exactNote(n, nowXxLord)
+          });
+        });
+        (ctx.planetList || []).forEach(function (p) {
+          if (p.name === xxLord) return;
+          var pos = spherePos(nowXxLord.branch, p.branch);
+          if (!pos) return;
+          var pe = starWuXing(p.name);
+          var harms = [];
+          if (xxLordElem && KE[pe] === xxLordElem) harms.push('克流年小限主' + xxLord + '（' + xxLordElem + '）');
+          nowXxLordNatalOrbit.push({
+            name: p.name, branch: p.branch, houseName: p.house ? p.house.name : '',
+            pos: pos, elem: pe, xiu: p.xiu || '', relLord: elemRelation(xxLordElem, pe),
+            harms: harms, exact: exactNote(nowXxLord, p)
+          });
+        });
+      }
+    }
+    var xxNowHarm = nowInXx.some(function (n) { return n.harms.length > 0; });
+    var xxLordHarmFlag = !!(xxLordNatalHarm.length || xxLordHarmNowText.length || xxSupportBroken.length);
+    var nowXxLordHarmFlag = false;
+    nowXxLordOrbit.forEach(function (n) { if (n.harms.length) nowXxLordHarmFlag = true; });
+    nowXxLordNatalOrbit.forEach(function (n) { if (n.harms.length) nowXxLordHarmFlag = true; });
+
     return {
       nowDate: nowDate, nowAge: meta.nowAge, taiSui: taiSui, taiBranch: taiBranch,
       cur: cur, house: house,
@@ -807,7 +999,31 @@
       limitNow: limitNow, limitXiuElem: limitXiuElem,
       taiRel: taiRel, taiLifeRel: taiLifeRel,
       xx: xx, xxHouse: xxHouse, yx: yx, yxHouse: yxHouse,
-      nowStarsInLimit: nowStarsInLimit, changeFirstYear: changeFirstYear
+      nowStarsInLimit: nowStarsInLimit, changeFirstYear: changeFirstYear,
+      hasNow: hasNow,
+      lifeElem: lifeElem, lifeDegreeLord: ctx.lifeDegreeLord || '',
+      xxBranch: xxBranch, xxNatalOrbit: xxNatalOrbit,
+      xxLord: xxLord, xxLordElem: xxLordElem,
+      xxLordNatal: xxLordNatal ? {
+        name: xxLordNatal.name, branch: xxLordNatal.branch,
+        houseName: xxLordNatal.house ? xxLordNatal.house.name : '',
+        xiu: xxLordNatal.xiu || '', state: xxLordNatal.state || '',
+        lon: xxLordNatal.lon
+      } : null,
+      xxLordNatalStars: xxLordNatalStars,
+      xxLordNatalHarm: xxLordNatalHarm,
+      xxLordNatalSupport: xxLordNatalSupport,
+      xxLordHarmNatalText: xxLordHarmNatalText,
+      xxLordHarmNowText: xxLordHarmNowText,
+      xxSupportBroken: xxSupportBroken,
+      xxLordHarmFlag: xxLordHarmFlag,
+      xxLordSameAsLifeLord: !!(xxLord && ctx.lifeDegreeLord && xxLord === ctx.lifeDegreeLord),
+      nowInXx: nowInXx, xxNowHarm: xxNowHarm,
+      nowAroundXxLord: nowAroundXxLord,
+      nowXxLord: nowXxLord,
+      nowXxLordOrbit: nowXxLordOrbit,
+      nowXxLordNatalOrbit: nowXxLordNatalOrbit,
+      nowXxLordHarmFlag: nowXxLordHarmFlag
     };
   }
 
@@ -2571,6 +2787,7 @@
     doc = String(doc || '');
     if (doc.indexOf('raw-02-') === 0) return '原典《张果星宗》';
     if (doc.indexOf('raw-03-天官五星') === 0) return '原典《天官五星》';
+    if (doc.indexOf('raw-05-看小限法') === 0) return '今人研习文章·虚中之行（非古籍）';
     if (doc.indexOf('kanpan-') === 0) return '今人汇编《看盘入手》';
     if (doc.indexOf('raw-') === 0) return '原典·' + doc.replace(/^raw-\d+-/, '').replace(/-$/, '');
     var zm = /^zheng-(\d{2})-notes$/.exec(doc);
@@ -2662,9 +2879,78 @@
     if (L.taiSui) {
       facts.push({ k: '流年太岁', v: L.taiSui + '（' + L.taiBranch + '）' + (L.taiRel ? '，与大限宫：' + L.taiRel : '') + (L.taiLifeRel ? '；与命宫：' + L.taiLifeRel : '；与命宫无填冲钓') });
     }
-    if (L.xx && L.xx.branch) facts.push({ k: '小限', v: L.xx.branch + (L.xxHouse ? '·' + L.xxHouse.name : '') });
+    if (L.xx && L.xx.branch) {
+      var xxAge = (L.xx.age != null) ? '，小限岁 ' + L.xx.age + '（生日换限；流年虚岁 ' + (L.nowAge != null ? L.nowAge : '—') + '）' : '（生日换限）';
+      facts.push({ k: '小限', v: L.xx.branch + (L.xxHouse ? '·' + L.xxHouse.name : '') + xxAge });
+    }
     if (L.yx && L.yx.branch) facts.push({ k: '月限', v: L.yx.branch + (L.yxHouse ? '·' + L.yxHouse.name : '') });
     if (L.nowStarsInLimit && L.nowStarsInLimit.length) facts.push({ k: '流年星入限宫', v: L.nowStarsInLimit.join('、') });
+    if (L.xxBranch) {
+      facts.push({ k: '命主属性', v: (L.lifeDegreeLord || '—') + (L.lifeElem ? '（' + L.lifeElem + '，取命度主）' : '') });
+      var natalIn = [], natalAspect = [];
+      (L.xxNatalOrbit || []).forEach(function (x) {
+        var t = x.name + '（' + x.branch + '·' + x.houseName + '·' + x.pos + '，' + x.elem + (x.relLife ? '，' + x.relLife : '') + '）';
+        if (x.pos === '本宫') natalIn.push(x.name + '（' + x.elem + '）'); else natalAspect.push(t);
+      });
+      facts.push({
+        k: '小限宫星体（一层）',
+        v: '本宫：' + (natalIn.join('、') || '无') + '；对宫/三合：' + (natalAspect.join('、') || '无')
+      });
+      if (L.xxLord) {
+        var lordPos = L.xxLordNatal
+          ? '本命在 ' + L.xxLordNatal.branch + '·' + (L.xxLordNatal.houseName || '—') + (L.xxLordNatal.xiu ? '，躔' + L.xxLordNatal.xiu : '')
+          : '本命盘未见该星';
+        facts.push({ k: '本命小限宫主（年主星）', v: L.xxLord + '（' + L.xxLordElem + '）' + '，' + lordPos });
+        var lordStars = (L.xxLordNatalStars || []).map(function (x) {
+          return x.name + '（' + x.branch + '·' + x.houseName + '·' + x.pos + '，' + x.elem + '，' + x.relLord + '）';
+        });
+        facts.push({
+          k: '本命小限主结构（二层）',
+          v: '同宫/对宫/三合：' + (lordStars.join('、') || '无') +
+            '；原局克星：' + ((L.xxLordHarmNatalText || []).join('、') || '无') +
+            '；印救：' + ((L.xxLordNatalSupport || []).map(function (x) { return x.name + '（' + x.elem + '）'; }).join('、') || '无') +
+            (L.xxLordSameAsLifeLord ? '；小限主与命度主同星' : '')
+        });
+      }
+      function fmtNowOrbit(arr, relKey) {
+        return arr.map(function (n) {
+          var bits = [n.name + '（' + n.branch + (n.houseName ? '·' + n.houseName : '') + '·' + n.pos + '，' + n.elem];
+          if (n[relKey]) bits.push(n[relKey]);
+          if (n.exact) bits.push(n.exact);
+          if (n.harms && n.harms.length) bits.push('克应：' + n.harms.join('/'));
+          return bits.join('，') + '）';
+        }).join('、');
+      }
+      if (L.hasNow) {
+        facts.push({
+          k: '小限宫感应流星（三层）',
+          v: (L.nowInXx && L.nowInXx.length) ? fmtNowOrbit(L.nowInXx, 'relLife') : '流年星未入小限宫本宫/对宫/三合'
+        });
+        facts.push({
+          k: '本命小限主感应流星（四层）',
+          v: (L.nowAroundXxLord && L.nowAroundXxLord.length) ? fmtNowOrbit(L.nowAroundXxLord, 'relLord') : '流年星未会本命小限主所在宫本宫/对宫/三合'
+        });
+        if (L.xxLord) {
+          if (L.nowXxLord) {
+            var nxb = L.nowXxLord;
+            var o1 = fmtNowOrbit(L.nowXxLordOrbit || [], 'relLord');
+            var o2 = fmtNowOrbit(L.nowXxLordNatalOrbit || [], 'relLord');
+            facts.push({
+              k: '流年小限主（五层）',
+              v: '流年小限主' + L.xxLord + '（' + L.xxLordElem + '）在 ' + nxb.branch + (nxb.houseName ? '·' + nxb.houseName : '') +
+                (nxb.xiu ? '，躔' + nxb.xiu : '') + '；流年同宫/对宫/三合：' + (o1 || '无') + '；原局同宫/对宫/三合：' + (o2 || '无')
+            });
+          } else {
+            facts.push({ k: '流年小限主（五层）', v: '流年盘未见小限主星' + L.xxLord + '（' + L.xxLordElem + '）' });
+          }
+        }
+        var flags = [];
+        flags.push('小限宫流星' + (L.xxNowHarm ? '见克应' : '未见克应'));
+        flags.push('本命小限主' + (L.xxLordHarmFlag ? '见克应' : '未见克应'));
+        flags.push('流年小限主' + (L.nowXxLordHarmFlag ? '见凶星克应' : '未见凶星克应'));
+        facts.push({ k: '三层判据（今人文章）', v: flags.join('；') + (L.xxLordSameAsLifeLord ? '；原文谓小限主同命度主之结构约 12 年两次，并非年年出事' : '') + '（仅作研究提示，非确定性断言）' });
+      }
+    }
     return facts;
   }
   function limitRulesFor(L) {
@@ -2684,6 +2970,131 @@
         quotes: [q('换限、换度：大限交度、小限交宫，为事业转折之期', '07-5')]
       });
     }
+    if (L.xxBranch) {
+      rules.push({
+        kind: 'derived', status: 'derived', title: '小限与生日换限',
+        detail: '流年' + (L.nowDate || '—') + '，小限在' + L.xxBranch + (L.xxHouse ? '·' + L.xxHouse.name : '') +
+          (L.xx && L.xx.age != null ? '（小限岁 ' + L.xx.age + '，按生日换限；流年虚岁 ' + (L.nowAge != null ? L.nowAge : '—') + '）' : '（按生日换限）') +
+          '；自命宫起，财帛、兄弟宫依次数，逢生日始换下一宫。今人文章之说，非古籍。',
+        quotes: [xq('小限宫的排法（从命宫起，财宫、兄弟宫依次数，生日换限。）', '05-7'), q('才逢生日即交过', '05-6')]
+      });
+      var natalIn = [], natalAspect = [];
+      (L.xxNatalOrbit || []).forEach(function (x) {
+        if (x.pos === '本宫') natalIn.push(x.name + '（' + x.elem + '）');
+        else natalAspect.push(x.name + '（' + x.branch + '·' + x.houseName + '·' + x.pos + '，' + x.elem + '）');
+      });
+      if (natalIn.length || natalAspect.length) {
+        rules.push({
+          kind: 'derived', status: 'derived', title: '小限宫星体（第一层）',
+          detail: '本命小限宫' + L.xxBranch + (L.xxHouse ? '·' + L.xxHouse.name : '') + '：本宫见 ' + (natalIn.join('、') || '无') +
+            '；对宫/三合见 ' + (natalAspect.join('、') || '无') + '。',
+          quotes: [xq('本命小限宫星体', '05-7')]
+        });
+      }
+      if (L.xxLord) {
+        var lordPos = L.xxLordNatal
+          ? '本命在' + L.xxLordNatal.branch + '·' + (L.xxLordNatal.houseName || '—') + (L.xxLordNatal.xiu ? '，躔' + L.xxLordNatal.xiu : '')
+          : '本命盘未见该星';
+        var harmNatal = L.xxLordHarmNatalText || [];
+        var lordDetail = '小限宫主（年主星）' + L.xxLord + '（' + L.xxLordElem + '）' + lordPos + '。';
+        if (harmNatal.length) lordDetail += '原局克星：' + harmNatal.join('、') + '，属「本命小限主见凶」之象。';
+        if ((L.xxLordNatalSupport || []).length) {
+          lordDetail += '原局印救：' + L.xxLordNatalSupport.map(function (x) { return x.name + '（' + x.elem + '，' + x.pos + '）'; }).join('、') + '。';
+        }
+        if (harmNatal.length) lordDetail += '仅据五行生克列盘面征象，须合大限全盘，不作确定性断言。';
+        rules.push({
+          kind: 'derived', status: harmNatal.length ? 'partial' : 'derived',
+          title: '本命小限宫主（年主星·第二层）',
+          detail: lordDetail,
+          quotes: harmNatal.length
+            ? [xq('本命小限宫主结构', '05-7'), xq('西方占星称之为年主星', '05-7'), xq('本命小限主见凶', '05-7')]
+            : [xq('本命小限宫主结构', '05-7'), xq('西方占星称之为年主星', '05-7')]
+        });
+      }
+      if (L.hasNow) {
+        var nowIn = L.nowInXx || [];
+        if (nowIn.length) {
+          var harmful = nowIn.filter(function (n) { return n.harms && n.harms.length; });
+          var t1 = nowIn.map(function (n) {
+            return n.name + '（' + n.branch + (n.houseName ? '·' + n.houseName : '') + '·' + n.pos + '，' + n.elem +
+              (n.relLife ? '，' + n.relLife : '') + (n.harms && n.harms.length ? '，' + n.harms.join('/') : '') + '）';
+          }).join('、');
+          rules.push({
+            kind: 'derived', status: harmful.length ? 'partial' : 'derived',
+            title: '小限宫感应流星（第三层）',
+            detail: '流年星入小限宫及对宫/三合：' + t1 + '。' +
+              (harmful.length
+                ? '其中见克命度主或克原局星之应，属文中「小限宫流星出凶」之象；仅作盘面条件提示，非确定性吉凶/死亡断言。'
+                : '未见克命度主或克原局星之应。'),
+            quotes: harmful.length
+              ? [xq('小限宫感应的流星', '05-7'), xq('小限宫流星出凶', '05-7')]
+              : [xq('小限宫感应的流星', '05-7')]
+          });
+        }
+        var around = L.nowAroundXxLord || [];
+        if (around.length) {
+          var harmful2 = around.filter(function (n) { return n.harms && n.harms.length; });
+          var t2 = around.map(function (n) {
+            return n.name + '（' + n.branch + (n.houseName ? '·' + n.houseName : '') + '·' + n.pos + '，' + n.elem +
+              (n.relLord ? '，' + n.relLord : '') + (n.exact ? '，' + n.exact : '') +
+              (n.harms && n.harms.length ? '，' + n.harms.join('/') : '') + '）';
+          }).join('、');
+          var supportBroken = L.xxSupportBroken || [];
+          rules.push({
+            kind: 'derived', status: harmful2.length || supportBroken.length ? 'partial' : 'derived',
+            title: '本命小限主感应流星（第四层）',
+            detail: '围绕本命小限主' + L.xxLord + '所在宫（对宫/三合）之流年星：' + t2 + '。' +
+              (supportBroken.length ? '另见印救受克：' + supportBroken.join('、') + '。' : '') +
+              (harmful2.length || supportBroken.length
+                ? '属文中「本命小限主见凶」之象；须配合大限与其他流星，不作确定性断言。'
+                : '未见直接克破本命小限主或印星。'),
+            quotes: harmful2.length || supportBroken.length
+              ? [xq('本命小限主感应的流星', '05-7'), xq('本命小限主见凶', '05-7')]
+              : [xq('本命小限主感应的流星', '05-7')]
+          });
+        }
+        if (L.nowXxLord) {
+          var orbitNow = L.nowXxLordOrbit || [];
+          var orbitNatal = L.nowXxLordNatalOrbit || [];
+          var combined = orbitNow.concat(orbitNatal);
+          var harmful3 = combined.filter(function (n) { return n.harms && n.harms.length; });
+          var tNow = orbitNow.map(function (n) {
+            return n.name + '（' + n.branch + '·' + n.pos + '，' + n.elem + (n.relLord ? '，' + n.relLord : '') +
+              (n.exact ? '，' + n.exact : '') + (n.harms && n.harms.length ? '，' + n.harms.join('/') : '') + '）';
+          }).join('、') || '无';
+          var tNatal = orbitNatal.map(function (n) {
+            return n.name + '（' + n.branch + '·' + n.houseName + '·' + n.pos + '，' + n.elem + (n.relLord ? '，' + n.relLord : '') +
+              (n.exact ? '，' + n.exact : '') + (n.harms && n.harms.length ? '，' + n.harms.join('/') : '') + '）';
+          }).join('、') || '无';
+          rules.push({
+            kind: 'derived', status: harmful3.length ? 'partial' : 'derived',
+            title: '流年小限主（第五层）',
+            detail: '流年小限主' + L.xxLord + '（' + L.xxLordElem + '）在' + L.nowXxLord.branch + (L.nowXxLord.houseName ? '·' + L.nowXxLord.houseName : '') +
+              (L.nowXxLord.xiu ? '，躔' + L.nowXxLord.xiu : '') + '；流年同宫/对宫/三合：' + tNow + '；原局同宫/对宫/三合：' + tNatal + '。' +
+              (harmful3.length
+                ? '见克流年小限主之星或精准合冲，属文中「流年小限主见凶星」之象；本命小限主感应与当年事件有关，流年小限主感应多与具体应期有关（今人文章，小限主为日月金水火时较成立）。仅作研究提示，不作确定性宿命/死亡断言。'
+                : '未见克流年小限主之凶星。'),
+            quotes: harmful3.length
+              ? [xq('流年小限主感应的流星', '05-7'), xq('流年小限主见凶星', '05-7'), xq('本命小限主的相关星体感应，与当年事件有关系。而流年小限主，往往与具体事件的应期有关系。', '05-7')]
+              : [xq('流年小限主感应的流星', '05-7')]
+          });
+        }
+      }
+      if (L.xxLordSameAsLifeLord) {
+        rules.push({
+          kind: 'derived', status: 'derived', title: '小限主与命度主同星',
+          detail: '本命小限宫主' + L.xxLord + '与命度主同星。原文举三例皆同，但明言这种结构约 12 年两次，须配合大限与其他流星组合，并非年年都会出事，不可见同星即断凶。',
+          quotes: [xq('这种结构，12年里也就两次', '05-7')]
+        });
+      }
+      if (L.hasNow && L.xxNowHarm && L.xxLordHarmFlag && L.nowXxLordHarmFlag) {
+        rules.push({
+          kind: 'derived', status: 'partial', title: '小限三层同见克应（非确定性提示）',
+          detail: '按今人文章三层判据，本盘小限宫流星、本命小限主、流年小限主三层皆见克应，属原文所谓「小限宫流星出凶、本命小限主见凶、流年小限主见凶星」之组合。原文强调须配合大限与其他流星、征象越强越易应，并非年年出事；且文章为今人研习心得，非古籍。此处仅作传统文化研究提示，不作确定性宿命或死亡断言。',
+          quotes: [xq('小限宫流星出凶', '05-7'), xq('本命小限主见凶', '05-7'), xq('流年小限主见凶星', '05-7'), xq('五行生克，星体运行才是七政的真正基础', '05-7')]
+        });
+      }
+    }
     return rules;
   }
   function limitStaticRules() {
@@ -2694,6 +3105,18 @@
         quotes: [
           q('大限看所行宫、限主、限度主，及限宫所守星', '05-1'),
           q('有限宫之主，有限度之主，二主皆要得地，不可失于偏废，如看命宫主、命度主一样', '05-1')
+        ]
+      },
+      {
+        kind: 'fact', status: 'fact', title: '小限法五层流星（今人研习文章，非古籍）',
+        detail: '今人文章《看小限法在七政四余中的深入应用》（公众号「虚中之行」·踏歌独行，2026-09-09）提出五层：本命小限宫星体、本命小限宫主结构（年主星）、小限宫感应流星、本命小限主感应流星、流年小限主感应流星。以命度主为命主属性、只用五行生克，小限自命宫起、财帛兄弟依次数、生日换限。三层判据为小限宫流星出凶、本命小限主见凶、流年小限主见凶星；文中明言须配合大限与其他流星、并非年年出事，属今人研习心得，非古籍；本页只列盘面条件，不作确定性宿命或死亡断言。',
+        quotes: [
+          xq('本命小限宫星体', '05-7'),
+          xq('本命小限宫主结构', '05-7'),
+          xq('小限宫感应的流星', '05-7'),
+          xq('本命小限主感应的流星', '05-7'),
+          xq('流年小限主感应的流星', '05-7'),
+          xq('小限宫的排法（从命宫起，财宫、兄弟宫依次数，生日换限。）', '05-7')
         ]
       },
       {
@@ -2733,7 +3156,7 @@
     var gaps = [
       '顶星（05-5 ✗ 待补）：现有材料未见专章，仅存散条，本页不作顶星专项推断。',
       '阳九限（05-2 ○）：起例、顺逆、逐年吉凶细目未明，不可据以推演。',
-      '月限（05-6 ○）与流星（05-7 ○）：现有材料只有起法与原则，逐月/逐星应事表资料未载。'
+      '月限（05-6 ○）：逐月逐日细目资料未载；流星（05-7）已据今人研习文章（虚中之行，非古籍）补小限法五层流星，古籍逐星逐度应事表仍待补。'
     ];
     return '<section class="card itp-aspect" id="itp-limit">' +
       '<header class="card-head itp-head"><h3><span class="itp-no">限</span>当前行限与流年（双盘）</h3>' +
