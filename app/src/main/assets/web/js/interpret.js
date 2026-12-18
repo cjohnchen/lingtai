@@ -18,6 +18,18 @@
 
   var STRONG_HOUSES = ['命宫', '官禄', '田宅', '夫妻', '男女', '福德', '财帛'];
   var WEAK_HOUSES = ['兄弟', '奴仆', '疾厄', '相貌', '迁移'];
+  var STAR_HOME_BRANCH = {
+    '日': ['午'], '月': ['未'], '木': ['寅', '亥'], '火': ['卯', '戌'],
+    '土': ['子', '丑'], '金': ['辰', '酉'], '水': ['申', '巳']
+  };
+  var STAR_XIU_ELEM = { '日': '日', '月': '月', '木': '木', '火': '火', '土': '土', '金': '金', '水': '水' };
+  var NU_JI_NAMES = ['禄马', '禄勋', '禄神', '禄元', '天禄', '驿马', '天马', '贵人', '天乙', '天贵', '玉贵', '长生', '帝旺', '殿驾', '岁殿', '岁驾', '崇勋', '临官', '冠带'];
+  var NU_XIONG_NAMES = ['的杀', '劫杀', '阳刃', '飞刃', '阴刃', '亡神', '飞廉', '大杀', '六害', '贯索', '勾神', '死', '绝'];
+  var STAGE_NAMES = ['长生', '沐浴', '冠带', '临官', '帝旺', '衰', '病', '死', '墓', '绝', '胎', '养'];
+  var DOC_ZHANGGUO = 'raw-02-张果星宗-精校本-v2-0-纯文字版';
+  var DOC_TIANGUAN = 'raw-03-天官五星-和谐版-';
+  var DOC_KANPAN_QIANGRUO = '七政四余理法篇——论强弱';
+  var DOC_KANPAN_NUPU = '七政四余之入手篇——论十二宫所守拱照活变看法';
   var OPP = {
     '子': '午', '午': '子', '丑': '未', '未': '丑', '寅': '申', '申': '寅',
     '卯': '酉', '酉': '卯', '辰': '戌', '戌': '辰', '巳': '亥', '亥': '巳'
@@ -68,6 +80,54 @@
   };
   var SEASON_ELEM = { '春': '木', '夏': '火', '秋': '金', '冬': '水' };
   var EARTH_MONTHS = '辰戌丑未';
+  var SEASON_CLIMATE_CAT = { '春': '暖', '夏': '热', '秋': '凉', '冬': '寒' };
+  // 节气气候：按月支交节后的二十四节气定寒暖，不以春夏秋冬四字概断
+  var TERM_MONTH = {
+    '立春': '寅', '雨水': '寅', '惊蛰': '卯', '春分': '卯', '清明': '辰', '谷雨': '辰',
+    '立夏': '巳', '小满': '巳', '芒种': '午', '夏至': '午', '小暑': '未', '大暑': '未',
+    '立秋': '申', '处暑': '申', '白露': '酉', '秋分': '酉', '寒露': '戌', '霜降': '戌',
+    '立冬': '亥', '小雪': '亥', '大雪': '子', '冬至': '子', '小寒': '丑', '大寒': '丑'
+  };
+  var TERM_CLIMATE = {
+    '立春': { label: '仍寒', cat: '寒', note: '春仍冬令，其气犹寒' },
+    '雨水': { label: '仍寒', cat: '寒', note: '春仍冬令，其气犹寒' },
+    '惊蛰': { label: '微寒向暖', cat: '凉', note: '惊蛰变气为韶，寒退向暖而犹带微寒' },
+    '春分': { label: '暖', cat: '暖', note: '春分之燠气始得以生物' },
+    '清明': { label: '暖', cat: '暖', note: '春温' },
+    '谷雨': { label: '暖', cat: '暖', note: '春温' },
+    '立夏': { label: '犹燠', cat: '暖', note: '夏仍春令，其气犹燠' },
+    '小满': { label: '犹燠', cat: '暖', note: '夏仍春令，其气犹燠' },
+    '芒种': { label: '向热', cat: '热', note: '芒种变气，暑气渐盛' },
+    '夏至': { label: '热', cat: '热', note: '夏至之热气始得以长物' },
+    '小暑': { label: '炎热', cat: '热', note: '暑热' },
+    '大暑': { label: '炎热', cat: '热', note: '暑热' },
+    '立秋': { label: '犹热', cat: '热', note: '秋仍夏令，其气犹热；初秋火气未除' },
+    '处暑': { label: '犹热', cat: '热', note: '秋仍夏令，其气犹热；处暑后暑气渐退而未尽' },
+    '白露': { label: '向凉', cat: '凉', note: '白露变气，暑退向凉' },
+    '秋分': { label: '凉', cat: '凉', note: '秋分之凉气始得以成物' },
+    '寒露': { label: '已寒', cat: '寒', note: '戌月向寒之时' },
+    '霜降': { label: '已寒', cat: '寒', note: '戌月向寒之时；霜降后寒气渐重' },
+    '立冬': { label: '犹凉', cat: '凉', note: '冬仍秋令，其气犹凉' },
+    '小雪': { label: '犹凉', cat: '凉', note: '冬仍秋令，其气犹凉' },
+    '大雪': { label: '向寒', cat: '寒', note: '大雪变气，寒气渐盛' },
+    '冬至': { label: '寒', cat: '寒', note: '冬至之寒气始得以收物' },
+    '小寒': { label: '严寒', cat: '寒', note: '天气严凝' },
+    '大寒': { label: '严寒', cat: '寒', note: '天气严凝' }
+  };
+  var MONTH_CLIMATE = {
+    '寅': { label: '仍寒', cat: '寒', note: '春仍冬令，其气犹寒' },
+    '卯': { label: '微寒向暖', cat: '凉', note: '早春犹带微寒，较寅月渐暖' },
+    '辰': { label: '暖', cat: '暖', note: '春温' },
+    '巳': { label: '犹燠', cat: '暖', note: '夏仍春令，其气犹燠' },
+    '午': { label: '热', cat: '热', note: '夏至热气用事' },
+    '未': { label: '炎热', cat: '热', note: '暑热' },
+    '申': { label: '犹热', cat: '热', note: '秋仍夏令，其气犹热；初秋火气未除' },
+    '酉': { label: '凉', cat: '凉', note: '秋分之凉气始得以成物' },
+    '戌': { label: '已寒', cat: '寒', note: '戌月向寒之时' },
+    '亥': { label: '犹凉', cat: '凉', note: '冬仍秋令，其气犹凉' },
+    '子': { label: '寒', cat: '寒', note: '冬至之寒气始得以收物' },
+    '丑': { label: '严寒', cat: '寒', note: '天气严凝' }
+  };
   var STAR_ORDER = ['日', '月', '木', '火', '土', '金', '水', '炁', '孛', '罗', '计'];
   var XIANG_DAY = ['日', '木', '土', '水', '炁', '计', '孛'];
   var XIANG_NIGHT = ['月', '火', '金', '罗'];
@@ -86,8 +146,10 @@
   function norm(s) {
     return String(s == null ? '' : s).replace(/\*\*/g, '').replace(/`/g, '').replace(/\s+/g, ' ').trim();
   }
-  function q(t, item, doc) {
-    return { t: t, item: item, doc: doc || ('detail-' + String(item || '').slice(0, 2)) };
+  function q(t, item, doc, title) {
+    var out = { t: t, item: item, doc: doc || ('detail-' + String(item || '').slice(0, 2)) };
+    if (title) out.title = title;
+    return out;
   }
   function tenGodOf(selfStem, targetStem) {
     var a = STEM_INFO[selfStem], b = STEM_INFO[targetStem];
@@ -356,6 +418,7 @@
       pillars: pillars, pillarBranches: pillarBranches, yearPillar: yearPillar,
       yearGan: yearGan, yearZhi: yearZhi, dayNight: dayNight, isDay: !!(meta.day || dayNight === '昼生'),
       monthBranch: monthBranch, season: season, seasonElem: seasonElem, isEarthMonth: isEarthMonth,
+      climate: computeClimate(meta, data.input || {}, monthBranch, season),
       lifeBranch: lifeBranch, lifeHouse: lifeHouse, lifeXiu: lifeXiu,
       lifeLon: meta.life && meta.life.lon,
       lifeLord: lifeLord, lifeDegreeLord: lifeDegreeLord,
@@ -371,7 +434,118 @@
     return ctx;
   }
 
-  // 星情：月令四时 → 旺相休囚死；昼夜 → 向明/背曜；十一曜各依本五行落盘
+  // 节气气候：以出生时刻所处二十四节气定寒暖，与月令四时旺相休囚死分层合看
+  function parseDateMinute(s) {
+    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(String(s || '').trim());
+    if (!m) return null;
+    var y = +m[1], mo = +m[2], d = +m[3], hh = +(m[4] || 0), mi = +(m[5] || 0);
+    return { y: y, m: mo, d: d, hh: hh, mi: mi, ms: Date.UTC(y, mo - 1, d, hh, mi) };
+  }
+  function activeSolarTerm(meta, input) {
+    var terms = (meta && meta.solarTerms) || [];
+    if (!terms.length) return null;
+    var dt = parseDateMinute(meta && meta.trueSolar);
+    if (!dt && input) dt = parseDateMinute(String(input.date || '') + ' ' + String(input.time || ''));
+    if (!dt) return null;
+    var list = [], yy = dt.y - 1, prevMonth = null;
+    terms.forEach(function (t) {
+      var mm = /^(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/.exec(String(t.time || '').trim());
+      if (!mm) return;
+      var mon = +mm[1], day = +mm[2], hh = +(mm[3] || 0), mi = +(mm[4] || 0);
+      if (prevMonth != null && mon < prevMonth) yy++;
+      prevMonth = mon;
+      list.push({ name: t.name, time: t.time, ms: Date.UTC(yy, mon - 1, day, hh, mi) });
+    });
+    if (!list.length) return null;
+    var active = null, next = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].ms <= dt.ms) active = list[i];
+      else if (!next) next = list[i];
+    }
+    if (!active) active = list[0];
+    return { active: active, next: next, birthMs: dt.ms };
+  }
+  function climateContrast(branch, season, termName, info) {
+    var head = (branch ? branch + '月' : '') + (season ? '虽属' + season + '令' : '');
+    if (head) head += '，';
+    var tn = termName || '';
+    if (branch === '寅') {
+      return head + '节气' + (tn ? '值' + tn : '在立春、雨水') + '，气候仍寒（春仍冬令，其气犹寒）';
+    }
+    if (branch === '卯') {
+      if (tn === '春分') return head + '节气值春分，气候已暖（春分之燠气始得以生物）';
+      if (tn === '惊蛰') return head + '节气值惊蛰，气候向暖而犹带微寒';
+      return head + '早春犹带微寒，气候向暖（较寅月渐暖）';
+    }
+    if (branch === '辰') {
+      return head + '节气' + (tn ? '值' + tn : '在清明、谷雨') + '，气候温和';
+    }
+    if (branch === '巳') {
+      return head + '节气' + (tn ? '值' + tn : '在立夏、小满') + '，气候犹燠（夏仍春令，其气犹燠）';
+    }
+    if (branch === '午') {
+      if (tn === '芒种') return head + '节气值芒种，气候向热（暑气渐盛）';
+      if (tn === '夏至') return head + '节气值夏至，气候炎热（夏至之热气始得以长物）';
+      return head + '气候炎热';
+    }
+    if (branch === '未') {
+      return head + '节气' + (tn ? '值' + tn : '在小暑、大暑') + '，气候炎热';
+    }
+    if (branch === '申') {
+      return head + '节气' + (tn ? '值' + tn : '在立秋、处暑') + '，气候仍炎热（秋仍夏令，其气犹热' +
+        (tn === '立秋' ? '；初秋火气未除' : '') + '）';
+    }
+    if (branch === '酉') {
+      if (tn === '白露') return head + '节气值白露，气候向凉（白露变气，暑退向凉）';
+      if (tn === '秋分') return head + '节气值秋分，气候已凉（秋分之凉气始得以成物）';
+      return head + '气候转凉';
+    }
+    if (branch === '戌') {
+      return head + '节气' + (tn ? '值' + tn : '在寒露、霜降') + '，气候已寒（戌月向寒之时' +
+        (tn === '霜降' ? '；霜降后寒气渐重' : '') + '）';
+    }
+    if (branch === '亥') {
+      return head + '节气' + (tn ? '值' + tn : '在立冬、小雪') + '，气候犹凉（冬仍秋令，其气犹凉）';
+    }
+    if (branch === '子') {
+      if (tn === '大雪') return head + '节气值大雪，气候向寒（大雪变气，寒气渐盛）';
+      if (tn === '冬至') return head + '节气值冬至，气候寒冷（冬至之寒气始得以收物）';
+      return head + '气候寒冷';
+    }
+    if (branch === '丑') {
+      return head + '节气' + (tn ? '值' + tn : '在小寒、大寒') + '，气候严寒（天气严凝）';
+    }
+    return head + (tn ? '节气值' + tn + '，' : '') + '气候' + ((info && info.label) || '');
+  }
+  function computeClimate(meta, input, monthBranch, season) {
+    var res = activeSolarTerm(meta, input);
+    var termName = res && res.active ? res.active.name : '';
+    var br = monthBranch || (termName && TERM_MONTH[termName]) || '';
+    var se = season || SEASON_BY_BRANCH[br] || '';
+    var info = (termName && TERM_CLIMATE[termName]) || MONTH_CLIMATE[br];
+    if (!info) return null;
+    var contrast = climateContrast(br, se, termName, info);
+    var termTime = res && res.active ? res.active.time : '';
+    var nextName = res && res.next ? res.next.name : '';
+    var nextTime = res && res.next ? res.next.time : '';
+    var baseCat = SEASON_CLIMATE_CAT[se];
+    var mismatch = !!(baseCat && baseCat !== info.cat);
+    var layerNote = mismatch
+      ? '本盘' + br + '月属' + se + '令而节气气候偏' + info.cat + '，论星情喜忌须与月令旺相休囚死分层合看，不可只按' + se + '季四字概断。'
+      : '气候与月令常候相应，仍须与星体旺衰、昼夜向明背曜合看。';
+    var head = termName
+      ? '节气值' + termName + (termTime ? '（' + termTime + '）' : '')
+      : '节气表未载，按月支气候';
+    var text = head + (nextName ? '，下一节气' + nextName + (nextTime ? '（' + nextTime + '）' : '') : '') +
+      '；' + contrast + '。寒暖以节气为凭（' + info.note + '）；' + layerNote;
+    return {
+      term: termName, termTime: termTime, next: nextName, nextTime: nextTime,
+      monthBranch: br, season: se, label: info.label, cat: info.cat, note: info.note,
+      contrast: contrast, layerNote: layerNote, mismatch: mismatch, text: text
+    };
+  }
+
+  // 星情：月令四时 → 旺相休囚死；节气 → 寒暖；昼夜 → 向明/背曜；十一曜各依本五行落盘
   function starMood(ctx) {
     if (!ctx) return null;
     var monthElem = ctx.isEarthMonth ? '土' : ctx.seasonElem;
@@ -403,8 +577,144 @@
       monthBranch: ctx.monthBranch || '', season: ctx.season || '',
       seasonElem: ctx.seasonElem || '', monthElem: monthElem,
       isEarthMonth: !!ctx.isEarthMonth, states: states, stars: stars,
-      xiang: xiangNames, bei: beiNames
+      xiang: xiangNames, bei: beiNames,
+      climate: ctx.climate || computeClimate(ctx.meta || {}, ctx.input || {}, ctx.monthBranch, ctx.season)
     };
+  }
+
+  // 强弱分层：宫位强弱、星体得时/入垣/升殿、虚实、同宫生克、吉凶神煞
+  function shenshaMatches(h, names) {
+    var out = [];
+    if (!h) return out;
+    var list = (h.shensha || []).slice();
+    if (h.stage) list.push(h.stage);
+    for (var i = 0; i < names.length; i++) {
+      if (list.indexOf(names[i]) >= 0 && out.indexOf(names[i]) < 0) out.push(names[i]);
+    }
+    return out;
+  }
+  function starStrengthProfile(ctx, name) {
+    var p = getStar(ctx, name);
+    if (!p || !p.house) return null;
+    var h = p.house;
+    var x = parseXiuSeg(p.xiu);
+    var seven = !!STAR_HOME_BRANCH[name];
+    var home = !!(seven && STAR_HOME_BRANCH[name].indexOf(h.branch) >= 0);
+    var dian = !!(seven && x.element && STAR_XIU_ELEM[name] === x.element);
+    var mood = '';
+    var sm = starMood(ctx);
+    if (sm) {
+      for (var i = 0; i < sm.stars.length; i++) {
+        if (sm.stars[i].name === name) { mood = sm.stars[i].state || ''; break; }
+      }
+    }
+    var myElem = STAR_MOOD_ELEM[name] || starElement(name);
+    var helpers = [], attackers = [];
+    (ctx.planetList || []).forEach(function (o) {
+      if (!o || o.name === name || !o.house || o.house.branch !== h.branch) return;
+      var oe = STAR_MOOD_ELEM[o.name] || starElement(o.name);
+      if (!oe || !myElem) return;
+      if (GEN[oe] === myElem && helpers.indexOf(o.name) < 0) helpers.push(o.name);
+      if (KE[oe] === myElem && attackers.indexOf(o.name) < 0) attackers.push(o.name);
+    });
+    var emptyShensha = (h.shensha || []).indexOf('空亡') >= 0;
+    var empty = h.state === '虚' || emptyShensha;
+    var ji = shenshaMatches(h, NU_JI_NAMES);
+    var xiong = shenshaMatches(h, NU_XIONG_NAMES);
+    var strongSignals = [], weakSignals = [];
+    if (home) strongSignals.push('入垣（' + h.branch + '为本垣）');
+    if (dian) strongSignals.push('升殿（躔' + fmtXiu(x) + '本度）');
+    if (mood === '旺') strongSignals.push('得时（旺）');
+    else if (mood === '相') strongSignals.push('得时（相）');
+    else if (mood === '休') weakSignals.push('失时（休）');
+    else if (mood === '囚') weakSignals.push('失时（囚）');
+    else if (mood === '死') weakSignals.push('失时（死）');
+    if (h.strength === '强') strongSignals.push('居强宫');
+    if (h.strength === '弱') weakSignals.push('居弱宫');
+    if (h.state === '实') strongSignals.push('坐实');
+    if (h.state === '虚') weakSignals.push('落虚宫');
+    if (emptyShensha) weakSignals.push('见空亡');
+    if (ji.length) strongSignals.push(shenshaStrengthLabel('吉神', ji));
+    if (xiong.length) weakSignals.push(shenshaStrengthLabel('凶煞', xiong));
+    if (helpers.length) strongSignals.push('同宫得生（' + helpers.join('、') + '）');
+    if (attackers.length) {
+      if (helpers.length) weakSignals.push('同宫受克有救（' + attackers.join('、') + '克，' + helpers.join('、') + '生）');
+      else weakSignals.push('同宫受克无援（' + attackers.join('、') + '克）');
+    }
+    var score = 0;
+    if (home) score += 2;
+    if (dian) score += 1;
+    if (mood === '旺') score += 2;
+    else if (mood === '相') score += 1;
+    else if (mood === '休') score -= 1;
+    else if (mood === '囚') score -= 2;
+    else if (mood === '死') score -= 3;
+    if (h.strength === '强') score += 1;
+    else if (h.strength === '弱') score -= 1;
+    if (h.state === '实') score += 1;
+    else if (empty) score -= 1;
+    if (ji.length) score += 1;
+    if (xiong.length) score -= 1;
+    if (helpers.length) score += 1;
+    if (attackers.length) score -= (helpers.length ? 1 : 2);
+    var tendency = score >= 2 ? '偏强' : (score <= -2 ? '偏弱' : '强弱相兼');
+    return {
+      name: name, star: p, house: h, branch: h.branch, houseName: h.name,
+      xiu: p.xiu || '', xiuName: x.name, xiuElem: x.element || '',
+      houseStrength: h.strength || '', houseState: h.state || '',
+      empty: empty, emptyShensha: emptyShensha, home: home, dian: dian, seven: seven,
+      mood: mood, ji: ji, xiong: xiong, helpers: helpers, attackers: attackers,
+      strongSignals: strongSignals, weakSignals: weakSignals,
+      score: score, tendency: tendency
+    };
+  }
+  function shenshaStrengthLabel(prefix, names) {
+    var stages = [], others = [];
+    (names || []).forEach(function (n) {
+      if (STAGE_NAMES.indexOf(n) >= 0) stages.push(n);
+      else others.push(n);
+    });
+    var out = [];
+    if (others.length) out.push(prefix + '（' + others.join('、') + '）');
+    if (stages.length) out.push((prefix === '吉神' ? '生旺（' : '衰绝（') + stages.join('、') + '）');
+    return out.join('、');
+  }
+  function strengthProfileText(pr, compact) {
+    if (!pr) return '—';
+    var tags = [];
+    if (pr.home) tags.push('入垣');
+    if (pr.dian) tags.push('升殿');
+    if (pr.mood) tags.push(pr.mood);
+    if (pr.houseStrength) tags.push(pr.houseStrength + '宫');
+    if (pr.houseState === '实') tags.push('实');
+    if (pr.houseState === '虚') tags.push('虚');
+    if (pr.emptyShensha) tags.push('空亡');
+    if (pr.attackers.length) tags.push(pr.helpers.length ? '受克有救' : '受克无援');
+    else if (pr.helpers.length) tags.push('得生');
+    if (pr.ji.length) {
+      var jiSt = pr.ji.some(function (n) { return STAGE_NAMES.indexOf(n) >= 0; });
+      var jiSh = pr.ji.some(function (n) { return STAGE_NAMES.indexOf(n) < 0; });
+      tags.push(jiSh && jiSt ? '吉神/生旺' : (jiSt ? '生旺' : '吉神'));
+    }
+    if (pr.xiong.length) {
+      var xiSt = pr.xiong.some(function (n) { return STAGE_NAMES.indexOf(n) >= 0; });
+      var xiSh = pr.xiong.some(function (n) { return STAGE_NAMES.indexOf(n) < 0; });
+      tags.push(xiSh && xiSt ? '凶煞/衰绝' : (xiSt ? '衰绝' : '凶煞'));
+    }
+    var head = pr.name + '落' + pr.branch + '·' + pr.houseName + '（' + (tags.join('，') || '无特殊标记') + '）';
+    if (compact) return head + '→' + pr.tendency;
+    var sig = [];
+    if (pr.strongSignals.length) sig.push('强象：' + pr.strongSignals.join('、'));
+    if (pr.weakSignals.length) sig.push('弱象：' + pr.weakSignals.join('、'));
+    return head + '；' + (sig.join('；') || '未见显著强弱标记') + '；综合倾向：' + pr.tendency + '（仅按盘面信号相权，须合全盘）';
+  }
+  function strengthSummaryText(ctx) {
+    var parts = [];
+    STAR_ORDER.forEach(function (n) {
+      var pr = starStrengthProfile(ctx, n);
+      if (pr) parts.push(strengthProfileText(pr, true));
+    });
+    return parts.join('；');
   }
 
   function tianGuanBafa(ctx) {
@@ -518,12 +828,14 @@
       (m.isEarthMonth ? '（四季土月，土旺）' : (m.monthElem ? '（' + m.monthElem + '旺）' : '')) +
       '；旺相休囚死：' + (st || '—') + '；' + (ctx.dayNight || '') +
       '·向明 ' + m.xiang.join('、') + '·背曜 ' + m.bei.join('、') +
+      '；节气气候：' + (m.climate ? m.climate.contrast + '（' + m.climate.label + '；' + m.climate.text + '）' : '资料未载') +
       '；十一曜落盘：' + (stars || '—') +
-      '。本条只列四时月令与盘面星情，供按原文喜忌权衡，不作确定性吉凶。';
+      '。本条列四时月令、节气寒暖与盘面星情，供按原文喜忌分层权衡，不作确定性吉凶。';
   }
   function starmoodRules() {
     var RAW02 = 'raw-02-张果星宗-精校本-v2-0-纯文字版';
     var RAW03 = 'raw-03-天官五星-和谐版-';
+    var RAW07 = 'raw-07-阳宅大成选时造命';
     var seasons = ['春', '夏', '秋', '冬'];
     var slugs = ['spring', 'summer', 'autumn', 'winter'];
     var raw02Quotes = {
@@ -678,6 +990,33 @@
               '。依原文分昼夜所宜，只列星情与落宫，不单据一端断定。'
           };
         }
+      },
+      {
+        id: 'starmood-qihou', basis: 'both', aspect: 'starmood', kind: 'fact',
+        title: '节气气候寒暖（不以春夏秋冬四字概断）',
+        quotes: [
+          q('春仍冬令，其气犹寒', '02-3', RAW07),
+          q('夏仍春令，其气犹燠', '02-3', RAW07),
+          q('秋仍夏令，其气犹热', '02-3', RAW07),
+          q('冬仍秋令，其气犹凉', '02-3', RAW07),
+          q('惊蛰朔气直“甲”，而变其气为韶', '02-3', RAW07),
+          q('白露朔气直“庚”，而变化其气为阴', '02-3', RAW07),
+          q('既变化则春分之燠气始得以生物', '02-3', RAW07),
+          q('既变化则秋分之凉气，始得以成物', '02-3', RAW07),
+          q('秋月之木，气渐凄凉，形渐凋败。初秋之时，火气未除，犹喜水土以相滋。', '02-3', 'kanpan-20', '七政四余理法篇——天官派的论法（续）'),
+          q('霜降后不宜水盛，水盛则木漂。寒露节水喜火炎，火炎则木实。', '02-3', 'kanpan-20', '七政四余理法篇——天官派的论法（续）'),
+          q('戌月向寒之时', '02-3', 'zheng-24-notes', '九紫注')
+        ],
+        match: function (ctx) {
+          var m = starMood(ctx);
+          var c = m && m.climate;
+          if (!c) return null;
+          return {
+            status: 'fact',
+            detail: '节气气候：' + c.text +
+              '按月支定旺相休囚死，按节气定寒暖喜忌；二者分层合看，不可只凭春夏秋冬四字概断。'
+          };
+        }
       }
     ];
     seasons.forEach(function (season, i) {
@@ -796,20 +1135,25 @@
       match: function (ctx) {
         var ds = ctx.lifeDegreeStar;
         if (!ds) return null;
-        var reasons = [];
-        if (ds.house && ds.house.strength === '弱') reasons.push('居弱宫');
-        if (ds.house && ds.house.state === '虚') reasons.push('落虚宫');
-        var keStars = [];
-        ctx.planetList.forEach(function (p) {
-          if (p.name === ds.name) return;
-          if (isKeStar(p.name, ctx.lifeDegreeLord) && sameHouseStar(p, ds)) keStars.push(p.name);
-        });
-        if (keStars.length) reasons.push('与' + keStars.join('、') + '同宫受克');
-        if (!reasons.length) return null;
+        var pr = starStrengthProfile(ctx, ds.name);
+        if (!pr) return null;
+        var damage = [];
+        if (pr.empty) damage.push(pr.houseState === '虚' ? '落虚宫' : '见空亡');
+        if (pr.attackers.length && !pr.helpers.length) damage.push('同宫受克无援（' + pr.attackers.join('、') + '）');
+        if (pr.mood === '囚' || pr.mood === '死') damage.push('失时（' + pr.mood + '）');
+        var base = '命度主' + esc(ds.name) + '为用星，' + esc(strengthProfileText(pr)) + '。';
+        if (!damage.length) {
+          if (pr.houseStrength === '弱' && pr.houseState === '实' && !pr.empty) {
+            return {
+              status: 'partial',
+              detail: base + '居弱宫但坐实不空，且未见受克无援、失时；按《论强弱》“弱宫坐实，难谓之弱”，只作“用星临弱，为福不力”而减力，不即按“受损伤则格破”论。'
+            };
+          }
+          return null;
+        }
         return {
-          status: 'match',
-          detail: '命度主' + esc(ds.name) + '为用星，落' + esc(fmtHouse(ds.house)) + '；' +
-            esc(reasons.join('、')) + '。原文以“受损伤则格破”为言；“受损伤”未细列标准，本页以弱宫、虚地、同宫受克三项核对，尚须结合实际。'
+          status: (pr.empty || (pr.attackers.length && !pr.helpers.length)) ? 'match' : 'partial',
+          detail: base + '见' + esc(damage.join('、')) + '。原文以“用星为宫度之主而受损伤，则格破”为言；“受损伤”未细列标准，本页按落空、受克无援、失时等盘面信号核对，尚须合全盘。'
         };
       }
     },
@@ -835,9 +1179,12 @@
       }
     },
     {
-      id: 'ming-strong-weak', basis: 'sidereal', aspect: 'ming', kind: 'fact', title: '强宫与弱宫',
+      id: 'ming-strong-weak', basis: 'sidereal', aspect: 'ming', kind: 'fact', title: '强宫与弱宫（宫位层）',
       quotes: [
-        q('强宫＝命、官、田、妻、男、福、财；弱宫＝兄、奴、疾、相、迁', '02-4'),
+        q('强宫者谓，命宫、官禄、田宅、妻妾、男女、福德、财帛', '02-4', DOC_ZHANGGUO),
+        q('弱宫者谓，兄弟、奴仆、疾厄、相貌、迁移', '02-4', DOC_ZHANGGUO),
+        q('临弱宫者衰', '02-4', DOC_ZHANGGUO),
+        q('如奴宫原是禄马、贵人、长生、帝旺、殿驾、崇勋之地，皆不可以奴仆论', '02-4', 'kanpan-05', DOC_KANPAN_NUPU),
         q('命盘十二宫以出生年、月、日、时四支填入者为实宫', '04-1')
       ],
       match: function (ctx) {
@@ -851,12 +1198,96 @@
           var h = ctx.housesByBranch[b];
           if (h) byPillar.push(b + h.name);
         });
+        var nu = getHouse(ctx, '奴仆');
+        var nuTxt = '';
+        if (nu) {
+          var ji = shenshaMatches(nu, NU_JI_NAMES);
+          var xiong = shenshaMatches(nu, NU_XIONG_NAMES);
+          nuTxt = '奴仆宫' + fmtHouse(nu) + '，守星 ' + ((nu.planets || []).join('、') || '无') +
+            '，宫主 ' + (nu.element || '—') + '，神煞 ' + shenshaText(nu, 8) +
+            '；宫带吉神类：' + (ji.join('、') || '未见') +
+            (ji.length ? '（按〈论奴仆〉“皆不可以奴仆论”）' : '') +
+            (xiong.length ? '；凶煞类：' + xiong.join('、') : '') + '。';
+        }
         return {
           status: 'fact',
-          detail: '命宫属强宫；四柱地支 ' + ctx.pillarBranches.join('') + '。四柱地支所填宫位：' +
+          detail: '人事宫强弱：强宫＝命、官、田、妻、男、福、财；弱宫＝兄、奴、疾、相、迁（迁移近强）。命宫属强宫。' + nuTxt +
+            '四柱地支 ' + ctx.pillarBranches.join('') + '。四柱地支所填宫位：' +
             (byPillar.join('、') || '无') + '。盘面标实：' +
-            (solid.join('、') || '无') + '；标虚：' + (weak.join('、') || '无') + '。'
+            (solid.join('、') || '无') + '；标虚：' + (weak.join('、') || '无') +
+            '。宫位强弱只定落宫层次，星体强弱须另看入垣、升殿、得时失令、虚实与同宫生克（见下条）。'
         };
+      }
+    },
+    {
+      id: 'ming-strength-layers', basis: 'sidereal', aspect: 'ming', kind: 'fact', title: '星体强弱分层（宫位·星体·虚实·生克）',
+      quotes: [
+        q('宫主者谓，子丑宫土、寅亥宫木、卯戌宫火、辰酉宫金、巳申宫', '02-4', DOC_ZHANGGUO),
+        q('木临寅亥是真垣，精神百倍（木居寅亥）', '02-3', DOC_ZHANGGUO),
+        q('木星为岁德之首，司春令，旺于春，镇寅亥二宫', '02-3', DOC_TIANGUAN),
+        q('凡得用之星喜临强宫，杀难之星，宜居弱地，用星临弱，为福不力', '02-4', 'kanpan-30', DOC_KANPAN_QIANGRUO),
+        q('如强宫落空，难谓之强，弱宫坐实，难谓之弱', '02-4', 'kanpan-30', DOC_KANPAN_QIANGRUO),
+        q('以经宿言之，则升殿入垣为强，失度受制为弱', '02-4', 'kanpan-30', DOC_KANPAN_QIANGRUO),
+        q('以纬星言之，则逢生有救为强，受克无援为弱', '02-4', 'kanpan-30', DOC_KANPAN_QIANGRUO),
+        q('得时令，就是月令为主。如寅卯月，木得时令，木星最旺', '01-3', 'kanpan-30', DOC_KANPAN_QIANGRUO)
+      ],
+      match: function (ctx) {
+        var parts = [];
+        STAR_ORDER.forEach(function (n) {
+          var pr = starStrengthProfile(ctx, n);
+          if (pr) parts.push(strengthProfileText(pr));
+        });
+        var extra = '';
+        var nu = getHouse(ctx, '奴仆');
+        if (nu) {
+          (nu.planets || []).forEach(function (n) {
+            var pr = starStrengthProfile(ctx, n);
+            if (!pr) return;
+            if (n === '木') {
+              extra += '奴宫木星：木本垣在寅亥，' + pr.branch + (pr.home ? '为木本垣（入垣真垣）' : '非木垣') + '；' +
+                strengthProfileText(pr) + '。';
+            }
+          });
+        }
+        return {
+          status: 'fact',
+          detail: '强弱分层合看：①宫位层——强宫命官田妻男福财，弱宫兄奴疾相迁，奴仆宫属弱宫，但“强宫落空难谓之强，弱宫坐实难谓之弱”；' +
+            '②星体层——得时得令、入垣（木寅亥、火卯戌、土子丑、金辰酉、水申巳、日午、月未）、升殿（躔本五行度）为强，失时失令、失度受制为弱；' +
+            '③生克层——同宫逢生有救为强，受克无援为弱；④神煞化曜——奴宫原带禄马、贵人、长生、帝旺、殿驾、崇勋类吉神者不可以奴仆论。' +
+            '本盘十一曜：' + (parts.join('；') || '—') + '。' + extra +
+            '注：寅卯月木得时令是月令得时，不是寅卯宫入垣；不可混。'
+        };
+      }
+    },
+    {
+      id: 'ming-zhu-nu', basis: 'sidereal', aspect: 'ming', kind: 'derived', title: '奴宫与主弱奴强',
+      quotes: [
+        q('如奴宫原是禄马、贵人、长生、帝旺、殿驾、崇勋之地，皆不可以奴仆论', '02-4', 'kanpan-05', DOC_KANPAN_NUPU),
+        q('本星坐于强旺之地，更加吉星生之，必主奴仆丰盛；若主星弱奴星强，反被奴欺', '02-4', 'kanpan-05', DOC_KANPAN_NUPU),
+        q('主弱奴强，奴婢有侵凌之患', '02-4', DOC_ZHANGGUO),
+        q('大抵以身命高强为上也', '02-4', 'kanpan-05', DOC_KANPAN_NUPU)
+      ],
+      match: function (ctx) {
+        var nu = getHouse(ctx, '奴仆');
+        if (!nu || !nu.element) return null;
+        var nuStar = starStrengthProfile(ctx, nu.element);
+        if (!nuStar) return null;
+        var names = [];
+        [ctx.lifeLord, ctx.lifeDegreeLord, '月', ctx.selfDegreeLord].forEach(function (n) {
+          if (n && names.indexOf(n) < 0) names.push(n);
+        });
+        var mains = names.map(function (n) { return starStrengthProfile(ctx, n); }).filter(Boolean);
+        if (!mains.length) return null;
+        var maxMain = -99;
+        mains.forEach(function (pr) { if (pr.score > maxMain) maxMain = pr.score; });
+        if (!(nuStar.score > maxMain && nuStar.score >= 2)) return null;
+        var ji = shenshaMatches(nu, NU_JI_NAMES);
+        var detail = '奴星（奴仆宫主' + esc(nu.element) + '）' + esc(strengthProfileText(nuStar)) +
+          '；命身主星：' + mains.map(function (pr) { return pr.name + '·' + pr.tendency; }).join('、') +
+          '。奴星综合强于命身主星，按原文属“主弱奴强”之象' +
+          (ji.length ? '；但奴宫带吉神类' + esc(ji.join('、')) + '，原文又谓“皆不可以奴仆论”，须两存不偏断' : '') +
+          '。原文亦云“大抵以身命高强为上也”，本页只列盘面强弱对照，不作确定性断语。';
+        return { status: ji.length ? 'partial' : 'match', detail: detail };
       }
     },
 
@@ -1061,13 +1492,24 @@
         if (!g) return null;
         var qx = getStar(ctx, g.element);
         if (!qx || !qx.house) return null;
-        var weak = qx.house.strength === '弱' || qx.house.state === '虚' || (qx.house.shensha || []).indexOf('空亡') >= 0;
-        if (!weak) return null;
+        var pr = starStrengthProfile(ctx, qx.name);
+        if (!pr) return null;
+        var empty = pr.empty;
+        var weakOnly = pr.houseStrength === '弱' && !empty;
+        if (!empty && !weakOnly) return null;
         var extras = houseHasShensha(qx.house, ['的杀', '六害', '白虎']);
+        if (!empty) {
+          return {
+            status: 'partial',
+            detail: '妻星' + esc(qx.name) + '落' + esc(fmtHouse(qx.house)) + '，' + esc(strengthProfileText(pr)) +
+              '；仅居弱宫而未落空，按《论强弱》“弱宫坐实，难谓之弱”及入垣、升殿、得时、逢生有救诸项合看，未可即断为“居空弱地”。该宫神煞 ' +
+              esc(shenshaText(qx.house, 8)) + '，' + (extras ? '见的杀/六害/白虎之一' : '未见“的杀、六害、白虎”加临') + '。'
+          };
+        }
         return {
           status: extras ? 'match' : 'partial',
-          detail: '妻星' + esc(qx.name) + '落' + esc(fmtHouse(qx.house)) +
-            '，属空弱地；该宫神煞 ' + esc(shenshaText(qx.house, 8)) + '，' +
+          detail: '妻星' + esc(qx.name) + '落' + esc(fmtHouse(qx.house)) + '，' + esc(strengthProfileText(pr)) +
+            '；属空弱地（' + (pr.houseState === '虚' ? '虚' : '见空亡') + '）。该宫神煞 ' + esc(shenshaText(qx.house, 8)) + '，' +
             (extras ? '见的杀/六害/白虎之一' : '未见“的杀、六害、白虎”加临') + '。'
         };
       }
@@ -1314,12 +1756,18 @@
           if (ctx.tenGods[star].god === '偏财') pc = star;
         });
         var z = getStar(ctx, zc), p = getStar(ctx, pc);
-        var weaks = [];
+        var weaks = [], weakOnly = false;
         [z, p].forEach(function (s) {
-          if (!s) return;
-          if (s.house.state === '虚' || s.house.strength === '弱' || (s.house.shensha || []).indexOf('空亡') >= 0) {
-            weaks.push(s.name + '落' + s.house.branch + '·' + s.house.name +
-              (s.house.state === '虚' ? '（虚）' : (s.house.strength === '弱' ? '（弱宫）' : '（见空亡）')));
+          if (!s || !s.house) return;
+          var pr = starStrengthProfile(ctx, s.name);
+          if (!pr) return;
+          if (pr.empty) {
+            weaks.push(s.name + '落' + pr.branch + '·' + pr.houseName +
+              '（' + (pr.houseState === '虚' ? '虚' : '见空亡') + '）');
+          } else if (pr.houseStrength === '弱') {
+            weakOnly = true;
+            weaks.push(s.name + '落' + pr.branch + '·' + pr.houseName +
+              '（弱宫，' + (pr.home ? '入垣，' : '') + (pr.dian ? '升殿，' : '') + pr.tendency + '）');
           }
         });
         if (!weaks.length) return null;
@@ -1333,7 +1781,9 @@
         }
         return {
           status: 'partial',
-          detail: '财星居空弱地：' + esc(weaks.join('；')) + '。劫财' +
+          detail: '财星居空弱地：' + esc(weaks.join('；')) + '。' +
+            (weakOnly ? '其中仅居弱宫而未落空者，按《论强弱》“弱宫坐实，难谓之弱”，不即等同于“财星落空”；须合入垣、升殿、得时失时与同宫生克。' : '') +
+            '劫财' +
             (jieStar ? esc(jieStar.name + '落' + jieStar.house.branch + '·' + jieStar.house.name) : '—') +
             (jieIn.length ? '，见' + esc(jieIn.join('、')) : '，未临财帛、未与正偏财同宫') +
             '。原文所列“失经、刑囚暗耗照财、劫财分夺”未全见，仅标部分合。'
@@ -1763,7 +2213,7 @@
   // ---------- aspects ----------
   var ASPECTS = [
     {
-      id: 'starmood', no: '00', name: '星情（四时·昼夜）', sub: '四时月令 · 旺相休囚死 · 向明背曜 · 七政四时喜忌',
+      id: 'starmood', no: '00', name: '星情（四时·昼夜）', sub: '四时月令 · 节气寒暖 · 旺相休囚死 · 向明背曜 · 七政四时喜忌',
       facts: function (ctx) {
         var m = starMood(ctx);
         if (!m) return [];
@@ -1779,14 +2229,16 @@
         return [
           { k: '月令 / 四时', v: '月支' + (m.monthBranch || '—') + (m.season ? '（' + m.season + '令）' : '') +
             (m.isEarthMonth ? '·四季土月，土旺' : (m.monthElem ? '·' + m.monthElem + '旺' : '')) },
+          { k: '节气 / 气候（寒暖按节气）', v: m.climate ? m.climate.text : '—' },
           { k: '旺相休囚死', v: st },
           { k: '昼夜向明 / 背曜', v: (ctx.dayNight || '—') + '：向明 ' + m.xiang.join('、') + '；背曜 ' + m.bei.join('、') },
-          { k: '十一曜星情', v: starText }
+          { k: '十一曜星情', v: starText },
+          { k: '星体强弱（入垣/升殿/得时/生克/虚实）', v: strengthSummaryText(ctx) || '—' }
         ];
       },
       gaps: [
         '逐星逐度四时喜忌与升殿入垣、迟留伏逆的量化权重：资料未载完整表格（本页列四时明文与盘面星情，供占断权衡）',
-        '月令取四柱月支所属季节，四季月（辰戌丑未）按“四季土旺”核，节气深浅逐日细分：资料未载'
+        '同一节气内逐日寒暖、南北地域与当年气候偏异：资料未载（本页按出生时刻所处二十四节气与月支定寒暖，与月令旺相休囚死分层合看）'
       ]
     },
     {
@@ -1800,7 +2252,15 @@
           { k: '身宫', v: fmtHouse(ctx.selfHouse) + '，身主月' },
           { k: '身度', v: fmtXiu(ctx.selfXiu) + '，身度主 ' + (ctx.selfDegreeLord || '—') },
           { k: '天官', v: (ctx.tianGuanStarName || '—') + '（年干' + (ctx.yearGan || '—') + '正官所化）' },
-          { k: '文星 / 魁星', v: (ctx.wenXing || '—') + ' / ' + (ctx.kuiXing || '—') }
+          { k: '文星 / 魁星', v: (ctx.wenXing || '—') + ' / ' + (ctx.kuiXing || '—') },
+          { k: '奴仆宫', v: (function () {
+            var nu = getHouse(ctx, '奴仆');
+            if (!nu) return '—';
+            var ji = shenshaMatches(nu, NU_JI_NAMES);
+            return fmtHouse(nu) + '，守星 ' + ((nu.planets || []).join('、') || '无') +
+              '，宫主 ' + (nu.element || '—') + '，神煞 ' + shenshaText(nu, 8) +
+              (ji.length ? '（吉神类：' + ji.join('、') + '，按原文不可以奴仆论）' : '');
+          })() }
         ];
       },
       gaps: [
@@ -2071,7 +2531,10 @@
     doc = String(doc || '');
     if (doc.indexOf('raw-02-') === 0) return '原典《张果星宗》';
     if (doc.indexOf('raw-03-天官五星') === 0) return '原典《天官五星》';
+    if (doc.indexOf('kanpan-') === 0) return '今人汇编《看盘入手》';
     if (doc.indexOf('raw-') === 0) return '原典·' + doc.replace(/^raw-\d+-/, '').replace(/-$/, '');
+    var zm = /^zheng-(\d{2})-notes$/.exec(doc);
+    if (zm) return '今人注释本·星案 ' + zm[1];
     return '';
   }
   function quoteHtml(qu) {
@@ -2465,8 +2928,10 @@
           '<div class="itp-ds-row"><span>命度</span><b>' + esc(fmtXiu(cx.lifeXiu) || '—') + '</b><span>度主 ' + esc(cx.lifeDegreeLord || '—') + '</span></div>' +
           '<div class="itp-ds-row"><span>身宫</span><b>' + esc(fmtHouse(cx.selfHouse)) + '</b><span>身度 ' + esc(fmtXiu(cx.selfXiu) || '—') + '</span></div>' +
           '<div class="itp-ds-row"><span>天官</span><b>' + (tg ? esc(fmtPlanet(tg)) : '—') + '</b></div>' +
-          '<div class="itp-ds-row"><span>星情</span><b>' + esc('月支' + (cx.monthBranch || '—') + '·' + (cx.season || '—') + '令') +
-          '</b><span>' + esc((cx.isEarthMonth ? '四季土旺' : ((cx.seasonElem || '—') + '旺')) + ' · ' + (cx.dayNight || '—')) + '</span></div>' +
+          '<div class="itp-ds-row"><span>星情</span><b>' + esc('月支' + (cx.monthBranch || '—') + '·' + (cx.season || '—') + '令' +
+            (cx.climate && cx.climate.term ? ' · 节气' + cx.climate.term : '')) +
+          '</b><span>' + esc((cx.isEarthMonth ? '四季土旺' : ((cx.seasonElem || '—') + '旺')) + ' · ' + (cx.dayNight || '—') +
+            (cx.climate ? ' · 气候' + cx.climate.label : '')) + '</span></div>' +
           '</div>';
       }).join('') + '</div>';
       if (!a.dualComplete) {
@@ -2475,7 +2940,7 @@
     }
     return '<section class="card itp-head-card" id="itp-top">' +
       '<header class="card-head"><h3>离线占断（双盘）</h3><span class="itp-badge">知识库规则 · 本地运行</span></header>' +
-      '<p class="itp-note">依据内嵌知识库明文条件与双盘全量数据自动匹配：<b>星情为占断先导</b>（四时月令、旺相休囚死、昼夜向明/背曜、七政四时喜忌），再按原文归属取盘。取盘首要，<b>绝不能混</b>：天官、财官及天官八法/经络贯穿（细目 03-*）取<b>黄道今宿盘</b>；果老（细目 02-*）、琴堂（细目 04-*）等取<b>赤道恒星盘</b>；专题 07-* 按所引原文归属（引果老/琴堂者赤道，引天官/星命说证等天官系者黄道）；两系并见者才双盘对照。每条结论附引文出处，可点开细目/详解或原典；未覆盖处标“资料未载”，不作确定性宿命断言。十神化曜按知识库 03-1“生年干定十神化曜”重算，与星盘页化曜栏的 Moira 起例可能不同，本页以重算者为准。</p>' +
+      '<p class="itp-note">依据内嵌知识库明文条件与双盘全量数据自动匹配：<b>星情为占断先导</b>（四时月令、旺相休囚死、昼夜向明/背曜、七政四时喜忌），<b>气候寒暖按节气</b>（以出生时刻所处二十四节气定寒暖，如申月虽属秋令而初秋犹热、戌月虽属秋令而深秋已寒、寅月虽属春令而犹寒；与月令旺相休囚死分层合看，不以春夏秋冬四字概断），再按原文归属取盘。取盘首要，<b>绝不能混</b>：天官、财官及天官八法/经络贯穿（细目 03-*）取<b>黄道今宿盘</b>；果老（细目 02-*）、琴堂（细目 04-*）等取<b>赤道恒星盘</b>；专题 07-* 按所引原文归属（引果老/琴堂者赤道，引天官/星命说证等天官系者黄道）；两系并见者才双盘对照。<b>论强弱分层合看</b>：宫位有强宫/弱宫（奴仆属弱宫），星体另看得时失令、入垣（木寅亥、火卯戌、土子丑、金辰酉、水申巳、日午、月未）、升殿（本五行度）、同宫生克与虚实（强宫落空难谓之强，弱宫坐实难谓之弱）；奴宫带禄马贵人长生帝旺殿驾崇勋类吉神者不可以奴仆论，命身主弱而奴星强则防“主弱奴强”；不可见弱宫即断弱，也不可见入垣即忽略落空受克。每条结论附引文出处，可点开细目/详解或原典；未覆盖处标“资料未载”，不作确定性宿命断言。十神化曜按知识库 03-1“生年干定十神化曜”重算，与星盘页化曜栏的 Moira 起例可能不同，本页以重算者为准。</p>' +
       '<div class="itp-meta">' + titleBits.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>' +
       dualSum +
       '<div class="itp-summary" id="itpSummary"></div>' +
@@ -2656,7 +3121,9 @@
     _rules: RULES,
     _aspects: ASPECTS,
     _q: q,
-    _starMood: starMood
+    _starMood: starMood,
+    _starStrengthProfile: starStrengthProfile,
+    _strengthProfileText: strengthProfileText
   };
 
   if (document.readyState === 'loading')
