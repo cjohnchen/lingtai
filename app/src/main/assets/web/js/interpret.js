@@ -1,9 +1,10 @@
-/* 灵台星海 · 离线占断（知识库规则引擎 + 引文自检） */
+/* 星海琼林 · 离线占断（知识库规则引擎 + 引文自检） */
 (function () {
   'use strict';
 
   var ITEM_TITLES = {
-    '02-1': '三主', '02-2': '十一曜象意', '02-4': '十二宫详解', '02-5': '先后天心法',
+    '01-3': '四时气数·昼夜明晦', '02-1': '三主', '02-2': '十一曜象意', '02-3': '气数与四时论',
+    '02-4': '十二宫详解', '02-5': '先后天心法',
     '02-7': '至宝论', '02-8': '天星化曜',
     '03-1': '天官化曜与象意', '03-2': '变五行生克', '03-3': '填冲守钓与经络贯串',
     '03-4': '果老叠天官技法', '03-5': '财官印快速读取',
@@ -56,6 +57,20 @@
   };
   var GEN = { '木': '火', '火': '土', '土': '金', '金': '水', '水': '木' };
   var KE = { '木': '土', '土': '水', '水': '火', '火': '金', '金': '木' };
+  // 星情：十一曜五行（四余依《张果星宗》四余用：紫炁木之余、月孛水之余、罗睺火之余、计都土之余）
+  var STAR_MOOD_ELEM = {
+    '日': '火', '月': '水', '木': '木', '火': '火', '土': '土', '金': '金', '水': '水',
+    '炁': '木', '孛': '水', '罗': '火', '计': '土'
+  };
+  var SEASON_BY_BRANCH = {
+    '寅': '春', '卯': '春', '辰': '春', '巳': '夏', '午': '夏', '未': '夏',
+    '申': '秋', '酉': '秋', '戌': '秋', '亥': '冬', '子': '冬', '丑': '冬'
+  };
+  var SEASON_ELEM = { '春': '木', '夏': '火', '秋': '金', '冬': '水' };
+  var EARTH_MONTHS = '辰戌丑未';
+  var STAR_ORDER = ['日', '月', '木', '火', '土', '金', '水', '炁', '孛', '罗', '计'];
+  var XIANG_DAY = ['日', '木', '土', '水', '炁', '计', '孛'];
+  var XIANG_NIGHT = ['月', '火', '金', '罗'];
   var XIU_PAIRS = '角木 亢金 氐土 房日 心月 尾火 箕水 斗木 牛金 女土 虚日 危月 室火 壁水 奎木 娄金 胃土 昴日 毕月 觜火 参水 井木 鬼金 柳土 星日 张月 翼火 轸水';
   var XIU_ELEM = {};
   XIU_PAIRS.split(' ').forEach(function (x) {
@@ -71,8 +86,8 @@
   function norm(s) {
     return String(s == null ? '' : s).replace(/\*\*/g, '').replace(/`/g, '').replace(/\s+/g, ' ').trim();
   }
-  function q(t, item) {
-    return { t: t, item: item, doc: 'detail-' + String(item || '').slice(0, 2) };
+  function q(t, item, doc) {
+    return { t: t, item: item, doc: doc || ('detail-' + String(item || '').slice(0, 2)) };
   }
   function tenGodOf(selfStem, targetStem) {
     var a = STEM_INFO[selfStem], b = STEM_INFO[targetStem];
@@ -289,6 +304,10 @@
     var pillarBranches = [];
     pillars.forEach(function (p) { var b = String(p.ganzhi || '').charAt(1); if (b) pillarBranches.push(b); });
     var dayNight = meta.dayNight || (meta.day ? '昼生' : '夜生');
+    var monthBranch = String((pillars[1] && pillars[1].ganzhi) || '').charAt(1);
+    var season = SEASON_BY_BRANCH[monthBranch] || '';
+    var seasonElem = SEASON_ELEM[season] || '';
+    var isEarthMonth = !!monthBranch && EARTH_MONTHS.indexOf(monthBranch) >= 0;
 
     var lifeBranch = meta.life && meta.life.branch;
     var lifeHouse = housesByBranch[lifeBranch] || housesByName['命宫'] || null;
@@ -336,6 +355,7 @@
       solidBranches: solidBranches, weakBranches: weakBranches,
       pillars: pillars, pillarBranches: pillarBranches, yearPillar: yearPillar,
       yearGan: yearGan, yearZhi: yearZhi, dayNight: dayNight, isDay: !!(meta.day || dayNight === '昼生'),
+      monthBranch: monthBranch, season: season, seasonElem: seasonElem, isEarthMonth: isEarthMonth,
       lifeBranch: lifeBranch, lifeHouse: lifeHouse, lifeXiu: lifeXiu,
       lifeLon: meta.life && meta.life.lon,
       lifeLord: lifeLord, lifeDegreeLord: lifeDegreeLord,
@@ -349,6 +369,42 @@
       tianGuanStar: planetsByName[tianGuanStarName] || null
     };
     return ctx;
+  }
+
+  // 星情：月令四时 → 旺相休囚死；昼夜 → 向明/背曜；十一曜各依本五行落盘
+  function starMood(ctx) {
+    if (!ctx) return null;
+    var monthElem = ctx.isEarthMonth ? '土' : ctx.seasonElem;
+    var states = {};
+    if (monthElem) {
+      states[monthElem] = '旺';
+      if (GEN[monthElem]) states[GEN[monthElem]] = '相';
+      Object.keys(GEN).forEach(function (e) {
+        if (GEN[e] === monthElem) states[e] = '休';
+        if (KE[e] === monthElem) states[e] = '囚';
+      });
+      if (KE[monthElem]) states[KE[monthElem]] = '死';
+    }
+    var xiangNames = ctx.isDay ? XIANG_DAY : XIANG_NIGHT;
+    var beiNames = ctx.isDay ? XIANG_NIGHT : XIANG_DAY;
+    var stars = [];
+    STAR_ORDER.forEach(function (name) {
+      var p = getStar(ctx, name);
+      if (!p) return;
+      var elem = STAR_MOOD_ELEM[name] || '';
+      stars.push({
+        name: name, elem: elem, state: states[elem] || '',
+        xiang: xiangNames.indexOf(name) >= 0, bei: beiNames.indexOf(name) >= 0,
+        branch: p.house ? p.house.branch : p.branch, house: p.house ? p.house.name : '',
+        xiu: p.xiu || '', pstate: p.state || ''
+      });
+    });
+    return {
+      monthBranch: ctx.monthBranch || '', season: ctx.season || '',
+      seasonElem: ctx.seasonElem || '', monthElem: monthElem,
+      isEarthMonth: !!ctx.isEarthMonth, states: states, stars: stars,
+      xiang: xiangNames, bei: beiNames
+    };
   }
 
   function tianGuanBafa(ctx) {
@@ -445,8 +501,204 @@
     };
   }
 
+  // ---------- 星情规则（四时月令 · 旺相休囚死 · 昼夜向明/背曜 · 七政四时喜忌） ----------
+  function starmoodDetail(ctx) {
+    var m = starMood(ctx);
+    if (!m) return '';
+    var order = ['旺', '相', '休', '囚', '死'];
+    var st = order.map(function (k) {
+      var elems = Object.keys(m.states).filter(function (e) { return m.states[e] === k; });
+      return k + ' ' + (elems.join('、') || '—');
+    }).join('，');
+    var stars = m.stars.map(function (x) {
+      return x.name + (x.elem && x.elem !== x.name ? '（' + x.elem + '）' : '') + (x.state || '—') +
+        '·' + (x.branch || '—') + (x.house || '') + (x.xiang ? '·向明' : (x.bei ? '·背曜' : ''));
+    }).join('、');
+    return '月支' + (m.monthBranch || '—') + (m.season ? '·' + m.season + '令' : '') +
+      (m.isEarthMonth ? '（四季土月，土旺）' : (m.monthElem ? '（' + m.monthElem + '旺）' : '')) +
+      '；旺相休囚死：' + (st || '—') + '；' + (ctx.dayNight || '') +
+      '·向明 ' + m.xiang.join('、') + '·背曜 ' + m.bei.join('、') +
+      '；十一曜落盘：' + (stars || '—') +
+      '。本条只列四时月令与盘面星情，供按原文喜忌权衡，不作确定性吉凶。';
+  }
+  function starmoodRules() {
+    var RAW02 = 'raw-02-张果星宗-精校本-v2-0-纯文字版';
+    var RAW03 = 'raw-03-天官五星-和谐版-';
+    var seasons = ['春', '夏', '秋', '冬'];
+    var slugs = ['spring', 'summer', 'autumn', 'winter'];
+    var raw02Quotes = {
+      '春': [
+        '春令之木，渐有生长之象，孟春之时犹有微寒未退',
+        '春令之火，正二月之时，寒气未消，最喜火罗木炁互度',
+        '春令之土，昼生与太阳交会，盖是阳和一点，天地皆春',
+        '春令之金，不怕火罗。借火罗以温助，谓之「炼金成器」',
+        '春令之水，斯时冰霜冻冷，借木炁火罗温之，自能变化。',
+        '春天之日，秀丽万物，得宜最妙，三台引护，水金佐之',
+        '春天之月，照耀山林，虽花雨风流，而晦月亦当不美。'
+      ],
+      '夏': [
+        '夏令之木，根燥叶干，盘而且直，屈而已伸，喜水孛济润而无枯槁',
+        '春末夏初之际，火入水宫，水入火地，名为「桃花滚浪」',
+        '夏令之土最喜水孛，若得同宫以润土之精神',
+        '夏令之金，不宜生水，就赖水以制其刚，烁石逢源，主利名显达。',
+        '夏令之水，及洪水滔天，得土堤防最为奇妙。',
+        '夏令之日，火烈阳刚，人皆可畏。',
+        '夏天之月，扬辉布暖，春风和气，温悕可人。'
+      ],
+      '秋': [
+        '夏末秋初之木，斯时气脉虚矣，昼生忌躔四火之度',
+        '夏末秋初之火，斯时秋阳杲杲，借水以济其盛，乃刚柔变化。',
+        '夏末初秋之土，不宜与罗火交会，谓之「火燥土烈」',
+        '秋令之金乃白帝司权，金神用事，不怕火罗而克，不喜土计而生',
+        '秋令之水，七八月间，既济万物，不宜受克。',
+        '秋天之日，方而不圆，六亲早离，最喜金水辅日而行',
+        '秋天之月，光辉朗耀，普照乾坤，出人头地。'
+      ],
+      '冬': [
+        '冬令之木，斯时万物萧疏，如昼生与太阳交光，谓之「日边红杏」',
+        '冬令之火，斯时黑帝司权，水德用事而火失时，最喜木炁相扶。',
+        '冬令之土最喜日温，自能变化。',
+        '冬令之金，斯时寒凝冻结，昼喜日光而温之，夜喜火罗而照之',
+        '冬令之水，秉令行权，虽曰水神用事，能非令也。',
+        '冬天之日，温暖熙熙，人皆可爱，午时为福之大也。',
+        '冬天之月，严凝可畏，发辉旦旦，孤洁有余'
+      ]
+    };
+    var raw03Quotes = {
+      '春': [
+        '春日秀丽，万物得宜，最妙三合引辅，金水佐之，谓之向阳花木，不合计孛与日交会。',
+        '春月辉照山林，最宜太阳逢时，阳辉布暖，夜见木则为物青，夜月见火为月交辉',
+        '春木渐有生意，借火罗以暖其枝。',
+        '春火正月之令，寒气未散，喜木炁罗交互，见太阳夜生光辉，主富贵。',
+        '春土昼生与太阳交会，阳火一点，天地皆春，若有官，会禄爵印魁佐之，主守成富贵。',
+        '春金借火日而助温，谓之火炼寒金',
+        '春水冰霜冻冷，借木炁火罗温之，昼生喜太阳水孛同行，名光霁澄澈，操守清吉，作事整齐。'
+      ],
+      '夏': [
+        '以烈阳明，人皆可畏，喜水孛同行。',
+        '夏月阳辉布暖，水孛润之而不寒',
+        '夏木根燥叶干，喜水孛济润而不枯。',
+        '名为桃花浪暖，名利双美',
+        '喜水孛同宫，以润土之精神',
+        '夏金怕火，借水调剂，逢水主名利皆至。',
+        '夏水洪滔，得土堤防，最为奇特。'
+      ],
+      '秋': [
+        '秋日方而不圆，六亲早离，喜金水辅日而行',
+        '秋月光辉朗照，出人头地，逢水相涵',
+        '秋木气脉尽矣',
+        '忌躔四火之度，喜水孛生之。',
+        '秋火亦烈，借水以济',
+        '秋土不宜与火罗相会',
+        '秋金白帝司权，不怕火罗而制，不怕土计而生',
+        '秋水七八月间，既济万物，不宜受克'
+      ],
+      '冬': [
+        '冬日温暖，人皆可爱，午时为福甚大',
+        '冬月严凝可畏，忌水孛，嫌土计，关照，喜金伴之',
+        '冬木喜木炁火罗交互，日生遇火罗，谓之寒谷回春',
+        '冬火黑帝当权，火失令，最宜木炁相扶。',
+        '冬土喜日暖乃能变化',
+        '冬金寒冻凝结，昼喜太阳而温之，夜喜火罗而照之',
+        '冬水冷冻行权，虽曰水德用事，但斯时点水成冰，得火为上，得土次之。'
+      ]
+    };
+    function seasonMatch(season) {
+      return function (ctx) {
+        if (!ctx || ctx.season !== season) return null;
+        return { status: 'fact', detail: starmoodDetail(ctx) };
+      };
+    }
+    var rules = [
+      {
+        id: 'starmood-zonggang', basis: 'sidereal', aspect: 'starmood', kind: 'fact', title: '星情总纲（四时·昼夜为先）',
+        quotes: [
+          q('善观星者，勿论生克，先明四时，须分昼夜，于斯消详，可为至矣', '02-3', RAW02),
+          q('万物非时不生，观星非时不验', '02-3', RAW02),
+          q('星体：得时得地为旺，失时失令为衰；旺相休囚死、升殿入垣、顺留伏逆、迟留伏逆皆影响力量。', '01-3')
+        ],
+        match: function (ctx) {
+          return {
+            status: 'fact',
+            detail: '占断先明星情：' + starmoodDetail(ctx)
+          };
+        }
+      },
+      {
+        id: 'starmood-wangshuai-tianguan', basis: 'tropical', aspect: 'starmood', kind: 'fact', title: '四时旺衰与喜忌（天官系）',
+        quotes: [
+          q('旺衰：春木、夏火、秋金、冬水、四季土为旺；春土、夏金、秋木、冬火、四季水为衰', '01-3'),
+          q('四时喜忌：春金夏水变为囚，金命喜逢秋；冬寒宜火罗夹、不宜水孛夹；夏炎宜水孛夹、不宜火罗夹', '01-3')
+        ],
+        match: function (ctx) {
+          return {
+            status: 'fact',
+            detail: '按月令核旺衰：' + starmoodDetail(ctx)
+          };
+        }
+      },
+      {
+        id: 'starmood-wangshuai-guolao', basis: 'sidereal', aspect: 'starmood', kind: 'fact', title: '四时旺相休囚死与四余五行',
+        quotes: [
+          q('旺者，春木、夏火、秋金、冬水、四季土', '02-3', RAW02),
+          q('衰者，春土、夏金、秋木、冬火、四季水', '02-3', RAW02),
+          q('春木、夏火、秋金、冬水、季月属土', '02-3', RAW02),
+          q('当时者旺（如春令木旺）', '02-3', RAW02),
+          q('我生者相（如春令木旺火相）', '02-3', RAW02),
+          q('生我者休，克我者囚，我克者死。', '02-3', RAW02),
+          q('紫炁，木之余；月孛，水之余；罗睺，火之余；计都， 土之余。', '02-3', RAW02)
+        ],
+        match: function (ctx) {
+          return {
+            status: 'fact',
+            detail: '按《张果星宗》旺相休囚死核星体：' + starmoodDetail(ctx)
+          };
+        }
+      },
+      {
+        id: 'starmood-zhouye', basis: 'both', aspect: 'starmood', kind: 'fact', title: '昼夜向明与背曜',
+        quotes: [
+          q('明者，昼生日木土水炁计孛，夜生月火金罗，谓之「向明」', '02-3', RAW02),
+          q('晦者，夜生日木土水炁计孛，昼生月火金罗，谓之「背曜」', '02-3', RAW02),
+          q('昼生喜日、木、土、水、气、计、孛；夜生喜月、火、金、罗；反之「背曜」', '01-3')
+        ],
+        match: function (ctx) {
+          var m = starMood(ctx);
+          var xiang = m.xiang.map(function (n) {
+            var s = getStar(ctx, n);
+            return s ? n + '（' + s.house.branch + '·' + s.house.name + '）' : n;
+          }).join('、');
+          var bei = m.bei.map(function (n) {
+            var s = getStar(ctx, n);
+            return s ? n + '（' + s.house.branch + '·' + s.house.name + '）' : n;
+          }).join('、');
+          return {
+            status: 'fact',
+            detail: ctx.dayNight + '：向明 ' + xiang + '；背曜 ' + bei +
+              '。依原文分昼夜所宜，只列星情与落宫，不单据一端断定。'
+          };
+        }
+      }
+    ];
+    seasons.forEach(function (season, i) {
+      rules.push({
+        id: 'starmood-tianguan-' + slugs[i], basis: 'tropical', aspect: 'starmood', kind: 'fact',
+        title: '天官五星·' + season + '令七政四时喜忌',
+        quotes: raw03Quotes[season].map(function (t) { return q(t, '03-2', RAW03); }),
+        match: seasonMatch(season)
+      });
+      rules.push({
+        id: 'starmood-guolao-' + slugs[i], basis: 'sidereal', aspect: 'starmood', kind: 'fact',
+        title: '张果星宗·' + season + '令七政四时喜忌',
+        quotes: raw02Quotes[season].map(function (t) { return q(t, '02-3', RAW02); }),
+        match: seasonMatch(season)
+      });
+    });
+    return rules;
+  }
+
   // ---------- rules ----------
-  var RULES = [
+  var RULES = starmoodRules().concat([
     // ===== 命格总论 =====
     {
       id: 'ming-method', basis: 'sidereal', aspect: 'ming', kind: 'fact', title: '立命三主',
@@ -466,7 +718,7 @@
       }
     },
     {
-      id: 'ming-huaguan', basis: 'sidereal', aspect: 'ming', kind: 'direct', title: '命主化官',
+      id: 'ming-huaguan', basis: 'tropical', aspect: 'ming', kind: 'direct', title: '命主化官',
       quotes: [
         q('命主化官，位高极品', '03-4'),
         q('命主化财官印为美', '03-4')
@@ -484,7 +736,7 @@
       }
     },
     {
-      id: 'ming-tianguan-place', basis: 'both', aspect: 'ming', kind: 'fact', title: '天官位置与喜忌',
+      id: 'ming-tianguan-place', basis: 'tropical', aspect: 'ming', kind: 'fact', title: '天官位置与喜忌',
       quotes: [
         q('天官最喜居强坐实，回合命主身主，及官禄、福德、太阳诸星，喜逢生官，怕见伤官', '03-4'),
         q('天官秉令，身居九鼎；天官贯日，食禄丰隆；官命互躔，魁元早夺', '03-1')
@@ -610,7 +862,7 @@
 
     // ===== 父母 =====
     {
-      id: 'parents-fact', basis: 'both', aspect: 'parents', kind: 'fact', title: '日月与田宅',
+      id: 'parents-fact', basis: 'sidereal', aspect: 'parents', kind: 'fact', title: '日月与田宅',
       quotes: [
         q('田宅为父母之宫，日月为父母之象，故论父母须合田宅日月而论之', '07-1'),
         q('日为父，月为母', '04-4')
@@ -640,9 +892,28 @@
       }
     },
     {
-      id: 'parents-moon-tu', basis: 'sidereal', aspect: 'parents', kind: 'direct', title: '月与土计同宫',
+      id: 'parents-moon-tu', basis: 'tropical', aspect: 'parents', kind: 'direct', title: '月为母值土计（天官五星）',
       quotes: [
-        q('月为母，值土计又愁生母之不寿', '07-1'),
+        q('月为母，值土计又愁生母之不寿', '07-1')
+      ],
+      match: function (ctx) {
+        var moon = getStar(ctx, '月');
+        if (!moon) return null;
+        var hit = ['土', '计'].filter(function (n) {
+          var p = getStar(ctx, n);
+          return p && p.name !== moon.name && sameHouseStar(p, moon);
+        });
+        if (!hit.length) return null;
+        return {
+          status: 'match',
+          detail: '月与' + esc(hit.join('、')) + '同宫于' + esc(fmtHouse(moon.house)) +
+            '。原文《天官五星·断父母》以“月为母，值土计又愁生母之不寿”为言，属条件句；本页不作应期与结果断定。'
+        };
+      }
+    },
+    {
+      id: 'parents-moon-tu-xingxue', basis: 'sidereal', aspect: 'parents', kind: 'direct', title: '太阴与土计同宫（星学大成）',
+      quotes: [
         q('太阴与土、计同宫，则断其克母。克生者必欲坐空，空不尽者则减一半，全空则妙', '07-1')
       ],
       match: function (ctx) {
@@ -663,9 +934,9 @@
       }
     },
     {
-      id: 'parents-sun-huo', basis: 'sidereal', aspect: 'parents', kind: 'direct', title: '日与火罗同宫',
+      id: 'parents-sun-huo', basis: 'tropical', aspect: 'parents', kind: 'direct', title: '日与火罗同宫',
       quotes: [
-        q('日为父，逢火罗当愁我父之不辰', '04-4')
+        q('日为父，逢火罗当愁我父之不辰', '07-1')
       ],
       match: function (ctx) {
         var sun = getStar(ctx, '日');
@@ -857,7 +1128,7 @@
       }
     },
     {
-      id: 'study-mingzhu-guan', basis: 'both', aspect: 'study', kind: 'direct', title: '命主化官与定科甲',
+      id: 'study-mingzhu-guan', basis: 'tropical', aspect: 'study', kind: 'direct', title: '命主化官与定科甲',
       quotes: [
         q('命主化官，位高极品', '03-4'),
         q('定科甲诀：看命度主星飞入何宫何度、与何星同垣，明其喜忌；化曜拱合对顶如法则擢高科', '07-3')
@@ -881,38 +1152,58 @@
       }
     },
     {
-      id: 'study-wenkui-fact', basis: 'both', aspect: 'study', kind: 'fact', title: '文星魁星与身命',
+      id: 'study-wenkui-fact', basis: 'sidereal', aspect: 'study', kind: 'fact', title: '文星魁星与身命（星学大成）',
       quotes: [
-        q('身命同文魁星，坐文昌长生实地者，须分昼夜日月……则知其人有学、有识、极聪明、多才多艺之士也', '07-3'),
-        q('魁星串度，平步青云。钓月贯阳，高登科甲', '03-4'),
-        q('考选行魁度并魁星顶度，主中试', '03-4')
+        q('身命同文魁星，坐文昌长生实地者，须分昼夜日月……则知其人有学、有识、极聪明、多才多艺之士也', '07-3')
       ],
       match: function (ctx) {
-        var wx = getStar(ctx, ctx.wenXing), kx = getStar(ctx, ctx.kuiXing), moon = getStar(ctx, '月'), sun = getStar(ctx, '日');
+        var wx = getStar(ctx, ctx.wenXing), kx = getStar(ctx, ctx.kuiXing), moon = getStar(ctx, '月');
         if (!wx && !kx) return null;
         var bits = [];
         if (wx) {
-          bits.push('文星' + wx.name + '在' + wx.house.branch + '·' + wx.house.name +
+          bits.push('文星' + wx.name + '在' + wx.house.branch + '·' + wx.house.name + '（' + fmtHouse(wx.house) + '）' +
             (moon && moon.house.branch === wx.house.branch ? '，与身主月同宫' : ''));
         }
         if (kx) {
-          var kxX = parseXiuSeg(kx.xiu);
-          var chuan = !!(ctx.lifeBranch === kx.house.branch && sameXiuDegree(kxX, ctx.lifeXiu));
-          var diaoYue = !!(moon && (sanhe(kx.house.branch, moon.house.branch) || kx.house.branch === moon.house.branch));
-          var guanYang = !!(sun && (sameXiuElement(kxX, parseXiuSeg(sun.xiu)) || sameHouseStar(kx, sun)));
           var shiJi = houseHasShensha(kx.house, ['文昌', '长生']) || kx.house.state === '实';
-          bits.push('魁星' + kx.name + '在' + kx.house.branch + '·' + kx.house.name +
+          bits.push('魁星' + kx.name + '在' + kx.house.branch + '·' + kx.house.name + '（' + fmtHouse(kx.house) + '）' +
             '，所躔' + (kx.xiu || '—') +
-            (sun && sun.house.branch === kx.house.branch ? '，与太阳同宫' : '') +
-            (sanhe(ctx.lifeBranch, kx.house.branch) ? '，为命宫三合位' : '') +
-            '；串度（同宫同宿同度命度）：' + (chuan ? '是' : '否') +
-            '；钓月（三合或同宫身主月）：' + (diaoYue ? '是' : '否') +
-            '；贯阳（同经或同宫太阳）：' + (guanYang ? '是' : '否') +
+            (moon && moon.house.branch === kx.house.branch ? '，与身主月同宫' : '') +
             '；坐文昌长生/实地：' + (shiJi ? '见' : '未见'));
         }
         return {
           status: 'fact',
-          detail: bits.join('；') + '。原文“身命同文魁星、坐文昌长生实地”与“魁星串度、钓月贯阳、行魁度/顶度”均须合看行限应期；本页列本命盘面位置与逐项核对，不作录取断定。'
+          detail: bits.join('；') + '。原文以“身命同文魁星、坐文昌长生实地”为有学之象，须分昼夜日月；本页只列盘面位置与神煞核对，不作录取断定。'
+        };
+      }
+    },
+    {
+      id: 'study-wenkui-tianguan', basis: 'tropical', aspect: 'study', kind: 'fact', title: '魁星串度·钓月贯阳（天官叠法）',
+      quotes: [
+        q('魁星串度，平步青云。钓月贯阳，高登科甲', '03-4'),
+        q('考选行魁度并魁星顶度，主中试', '03-4')
+      ],
+      match: function (ctx) {
+        var kx = getStar(ctx, ctx.kuiXing), moon = getStar(ctx, '月'), sun = getStar(ctx, '日');
+        if (!kx) return null;
+        var kxX = parseXiuSeg(kx.xiu);
+        var chuan = !!(ctx.lifeBranch === kx.house.branch && sameXiuDegree(kxX, ctx.lifeXiu));
+        var diaoYue = !!(moon && (sanhe(kx.house.branch, moon.house.branch) || kx.house.branch === moon.house.branch));
+        var guanYang = !!(sun && (sameXiuElement(kxX, parseXiuSeg(sun.xiu)) || sameHouseStar(kx, sun)));
+        var hits = [];
+        if (chuan) hits.push('串度');
+        if (diaoYue) hits.push('钓月');
+        if (guanYang) hits.push('贯阳');
+        return {
+          status: 'fact',
+          detail: '魁星' + kx.name + '在' + kx.house.branch + '·' + kx.house.name + '，所躔' + (kx.xiu || '—') +
+            '；串度（同宫同宿同度命度）：' + (chuan ? '是' : '否') +
+            '；钓月（三合或同宫身主月）：' + (diaoYue ? '是' : '否') +
+            '；贯阳（同经或同宫太阳）：' + (guanYang ? '是' : '否') +
+            (sun && sun.house.branch === kx.house.branch ? '；与太阳同宫' : '') +
+            (sanhe(ctx.lifeBranch, kx.house.branch) ? '；为命宫三合位' : '') +
+            (hits.length ? '；见' + hits.join('、') + '。' : '；三项俱未见。') +
+            '原文“魁星串度，平步青云。钓月贯阳，高登科甲”“考选行魁度并魁星顶度，主中试”须合行限科期核对；本页只列本命盘面条件，不作中试断定。'
         };
       }
     },
@@ -930,7 +1221,7 @@
 
     // ===== 财运 =====
     {
-      id: 'wealth-fact', basis: 'both', aspect: 'wealth', kind: 'fact', title: '财帛田宅盘面',
+      id: 'wealth-fact', basis: 'sidereal', aspect: 'wealth', kind: 'fact', title: '财帛田宅盘面',
       quotes: [
         q('财帛宫，人生受用之大端', '07-4'),
         q('福禄照财帛、日月照财帛、田财互垣、身命二主临财、财星逢生旺得令，皆是有财之人', '07-4')
@@ -1012,7 +1303,7 @@
       }
     },
     {
-      id: 'wealth-caixing-kong', basis: 'both', aspect: 'wealth', kind: 'direct', title: '财星落空弱地',
+      id: 'wealth-caixing-kong', basis: 'sidereal', aspect: 'wealth', kind: 'direct', title: '财星落空弱地',
       quotes: [
         q('财主失经、刑囚暗耗照财、财星落空、劫财分夺，主财不聚', '07-4')
       ],
@@ -1050,7 +1341,7 @@
       }
     },
     {
-      id: 'wealth-qicai', basis: 'sidereal', aspect: 'wealth', kind: 'direct', title: '妻财同局',
+      id: 'wealth-qicai', basis: 'both', aspect: 'wealth', kind: 'direct', title: '妻财同局',
       quotes: [
         q('妻财同局', '07-2')
       ],
@@ -1074,10 +1365,9 @@
 
     // ===== 事业 =====
     {
-      id: 'career-fact', basis: 'both', aspect: 'career', kind: 'fact', title: '官禄宫与职爵',
+      id: 'career-fact', basis: 'sidereal', aspect: 'career', kind: 'fact', title: '官禄宫宜忌（张果星宗）',
       quotes: [
-        q('官禄宫不宜财星生旺守照及天雄阳刃，亦不宜官星克命；官星只宜文魁、印星、禄神守照', '07-5'),
-        q('官秩看职爵二星；爵星、职星得地，主官品', '07-5')
+        q('官禄宫不宜财星生旺守照及天雄阳刃，亦不宜官星克命；官星只宜文魁、印星、禄神守照', '07-5')
       ],
       match: function (ctx) {
         var gl = getHouse(ctx, '官禄');
@@ -1128,13 +1418,25 @@
             '；官星' + (tg ? tg.name : '—') + '克命主：' + (keMing ? '是' : '否') +
             '；文魁印禄守官禄：' + (shou.length ? '有（' + shou.join('、') + '）' : '未见（相关星 ' + (names.join('、') || '无') + '）') +
             '，对宫照：' + (zhao.length ? '有（' + zhao.join('、') + '）' : '无') +
-            '。盘面带职元/爵星：' + (starNamesWithShensha(ctx, ['职元', '爵星']).join('、') || '无') +
             '。原文以“不宜/只宜”并列，本页仅逐项核对盘面，不作吉凶断定。'
         };
       }
     },
     {
-      id: 'career-huaguan', basis: 'sidereal', aspect: 'career', kind: 'direct', title: '命主化官',
+      id: 'career-guanduo', basis: 'tropical', aspect: 'career', kind: 'fact', title: '职爵二星与官品（天官五星）',
+      quotes: [
+        q('官秩看职爵二星；爵星、职星得地，主官品', '07-5')
+      ],
+      match: function (ctx) {
+        return {
+          status: 'fact',
+          detail: '盘面带职元/爵星：' + (starNamesWithShensha(ctx, ['职元', '爵星']).join('、') || '无') +
+            '。原文属《天官五星·官秩看职爵二星论》；本页只列盘面神煞，是否得地须合宫位强弱与行限，不作官品断定。'
+        };
+      }
+    },
+    {
+      id: 'career-huaguan', basis: 'tropical', aspect: 'career', kind: 'direct', title: '命主化官',
       quotes: [
         q('命主化官，位高极品', '03-4'),
         q('天官最喜居强坐实，回合命主身主，及官禄、福德、太阳诸星，喜逢生官，怕见伤官', '03-4')
@@ -1152,7 +1454,7 @@
       }
     },
     {
-      id: 'career-guansha', basis: 'both', aspect: 'career', kind: 'derived', title: '七杀与天官同宫',
+      id: 'career-guansha', basis: 'tropical', aspect: 'career', kind: 'derived', title: '七杀与天官同宫',
       quotes: [
         q('五星则煞不可混官', '03-1'),
         q('须食神制之、印泄之', '03-1'),
@@ -1210,7 +1512,7 @@
       }
     },
     {
-      id: 'career-change', basis: 'both', aspect: 'career', kind: 'derived', title: '换限之交',
+      id: 'career-change', basis: 'tropical', aspect: 'career', kind: 'derived', title: '换限之交',
       quotes: [
         q('换限、换度：大限交度、小限交宫，为事业转折之期', '07-5')
       ],
@@ -1317,7 +1619,7 @@
       }
     },
     {
-      id: 'pers-yesheng', basis: 'sidereal', aspect: 'personality', kind: 'fact', title: '昼夜喜星',
+      id: 'pers-yesheng', basis: 'both', aspect: 'personality', kind: 'fact', title: '昼夜喜星',
       quotes: [
         q('昼生喜日、木、土、水、气、计、孛；夜生喜月、火、金、罗；背曜则性偏', '07-6')
       ],
@@ -1456,10 +1758,37 @@
         };
       }
     }
-  ];
+  ]);
 
   // ---------- aspects ----------
   var ASPECTS = [
+    {
+      id: 'starmood', no: '00', name: '星情（四时·昼夜）', sub: '四时月令 · 旺相休囚死 · 向明背曜 · 七政四时喜忌',
+      facts: function (ctx) {
+        var m = starMood(ctx);
+        if (!m) return [];
+        var order = ['旺', '相', '休', '囚', '死'];
+        var st = order.map(function (k) {
+          var elems = Object.keys(m.states).filter(function (e) { return m.states[e] === k; });
+          return k + '：' + (elems.join('、') || '—');
+        }).join('；');
+        var starText = m.stars.map(function (x) {
+          return x.name + (x.elem && x.elem !== x.name ? '（' + x.elem + '）' : '') + '·' + (x.state || '—') +
+            '·' + (x.branch || '—') + (x.house || '') + (x.xiang ? '·向明' : (x.bei ? '·背曜' : ''));
+        }).join('、');
+        return [
+          { k: '月令 / 四时', v: '月支' + (m.monthBranch || '—') + (m.season ? '（' + m.season + '令）' : '') +
+            (m.isEarthMonth ? '·四季土月，土旺' : (m.monthElem ? '·' + m.monthElem + '旺' : '')) },
+          { k: '旺相休囚死', v: st },
+          { k: '昼夜向明 / 背曜', v: (ctx.dayNight || '—') + '：向明 ' + m.xiang.join('、') + '；背曜 ' + m.bei.join('、') },
+          { k: '十一曜星情', v: starText }
+        ];
+      },
+      gaps: [
+        '逐星逐度四时喜忌与升殿入垣、迟留伏逆的量化权重：资料未载完整表格（本页列四时明文与盘面星情，供占断权衡）',
+        '月令取四柱月支所属季节，四季月（辰戌丑未）按“四季土旺”核，节气深浅逐日细分：资料未载'
+      ]
+    },
     {
       id: 'ming', no: '01', name: '命格总论', sub: '命宫 · 命度 · 身主 · 天官',
       facts: function (ctx) {
@@ -1738,13 +2067,24 @@
     return '<span class="itp-chart-tag ' + (c === 'tropical' ? 'trop' : (c === 'sidereal' ? 'sid' : 'both')) + '">' +
       esc(chartLabel(c)) + '</span>';
   }
+  function rawDocLabel(doc) {
+    doc = String(doc || '');
+    if (doc.indexOf('raw-02-') === 0) return '原典《张果星宗》';
+    if (doc.indexOf('raw-03-天官五星') === 0) return '原典《天官五星》';
+    if (doc.indexOf('raw-') === 0) return '原典·' + doc.replace(/^raw-\d+-/, '').replace(/-$/, '');
+    return '';
+  }
   function quoteHtml(qu) {
+    var rawLabel = rawDocLabel(qu.doc);
+    var docBtn = rawLabel
+      ? '<button type="button" class="itp-src-btn" data-doc="' + esc(qu.doc) + '">' + esc(rawLabel) + '</button>'
+      : '<button type="button" class="itp-src-btn" data-doc="' + esc(qu.doc) + '">详解 ' + esc(qu.doc) + '</button>';
     return '<div class="itp-quote-wrap">' +
       '<blockquote class="itp-quote">“' + esc(qu.t) + '”</blockquote>' +
       '<div class="itp-src">' +
       '<button type="button" class="itp-src-btn" data-item="' + esc(qu.item) + '">细目 ' + esc(qu.item) +
       (ITEM_TITLES[qu.item] ? ' · ' + esc(ITEM_TITLES[qu.item]) : '') + '</button>' +
-      '<button type="button" class="itp-src-btn" data-doc="' + esc(qu.doc) + '">详解 ' + esc(qu.doc) + '</button>' +
+      docBtn +
       '</div></div>';
   }
   function ruleHtml(x) {
@@ -1789,13 +2129,17 @@
     var gapsHtml = a.gaps.length ? '<div class="itp-gaps"><div class="itp-gaps-title">资料未载 / 待补</div><ul>' +
       a.gaps.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></div>' : '';
     var noneHtml = '';
-    if (!hits) {
+    if (!hits && !a.rules.length) {
       noneHtml = '<div class="itp-none">双盘均未见该方面可套用的现有明文条件；资料未载者不作断语。</div>';
     }
+    var quoteCount = a.rules.reduce(function (n, x) { return n + ((x.rule.quotes || []).length); }, 0);
+    var countText = a.def.id === 'starmood'
+      ? esc(a.def.sub) + ' · 明文条文 ' + quoteCount + ' 句'
+      : esc(a.def.sub) + ' · 条文 ' + hits + ' 条';
     return '<section class="card itp-aspect" id="itp-' + a.def.id + '">' +
       '<header class="card-head itp-head">' +
       '<h3><span class="itp-no">' + esc(a.def.no) + '</span>' + esc(a.def.name) + '</h3>' +
-      '<span class="itp-count">' + esc(a.def.sub) + ' · 条文 ' + hits + ' 条</span>' +
+      '<span class="itp-count">' + countText + '</span>' +
       '</header>' +
       factsHtml +
       noneHtml + '<div class="itp-rules">' + rulesHtml + '</div>' + gapsHtml +
@@ -1942,7 +2286,7 @@
     return '<section class="card itp-aspect" id="itp-gaps">' +
       '<header class="card-head itp-head"><h3><span class="itp-no">缺</span>资料未载与待补声明</h3>' +
       '<span class="itp-count">知识库 4 条 ✗ 细目</span></header>' +
-      '<p class="itp-note">本页规则全部出自内嵌知识库明文（细目 02-1 至 07-7 及其纲目详解），不补写、不臆断；未找到可套用明文条件者标“资料未载”。知识库 4 条 ✗ 待补细目如下：</p>' +
+      '<p class="itp-note">本页规则全部出自内嵌知识库明文（细目 01-3 至 07-7、纲目详解及其所引原典明文），不补写、不臆断；未找到可套用明文条件者标“资料未载”。知识库 4 条 ✗ 待补细目如下：</p>' +
       '<div class="itp-rules">' + html + '</div>' +
       '</section>';
   }
@@ -2090,7 +2434,7 @@
     return '<section class="card itp-aspect" id="itp-dual">' +
       '<header class="card-head itp-head"><h3><span class="itp-no">盘</span>双盘全数据</h3>' +
       '<span class="itp-count">黄道今宿盘 + 赤道恒星盘</span></header>' +
-      '<p class="itp-note">两盘均由本地引擎全量计算并同时送入离线占断：天官、财官、经络贯穿取黄道今宿盘；果老、琴堂取赤道恒星盘；两系并见者按双盘对照。以下逐盘列全量盘面（可展开），并附完整原始 JSON。</p>' +
+      '<p class="itp-note">两盘均由本地引擎全量计算并同时送入离线占断：星情为占断先导；取盘首要——天官、财官及天官八法/经络贯穿（细目 03-*）取黄道今宿盘；果老（细目 02-*）、琴堂（细目 04-*）等取赤道恒星盘；专题 07-* 按所引原文归属；两系并见者才按双盘对照，绝不混盘。以下逐盘列全量盘面（可展开），并附完整原始 JSON。</p>' +
       '<div class="itp-dual-grid">' + blocks + '</div>' +
       '</section>';
   }
@@ -2104,7 +2448,7 @@
     if (m.nowDate) titleBits.push('流年 ' + m.nowDate);
     titleBits.push('双盘：黄道今宿盘 + 赤道恒星盘');
     var nav = [
-      ['itp-limit', '行限流年'], ['itp-dual', '双盘数据'], ['itp-ming', '命格'], ['itp-parents', '父母'], ['itp-marriage', '婚姻'],
+      ['itp-limit', '行限流年'], ['itp-dual', '双盘数据'], ['itp-starmood', '星情'], ['itp-ming', '命格'], ['itp-parents', '父母'], ['itp-marriage', '婚姻'],
       ['itp-study', '学业'], ['itp-wealth', '财运'], ['itp-career', '事业'],
       ['itp-personality', '性格'], ['itp-health', '健康'], ['itp-gaps', '资料未载']
     ].map(function (x) {
@@ -2121,6 +2465,8 @@
           '<div class="itp-ds-row"><span>命度</span><b>' + esc(fmtXiu(cx.lifeXiu) || '—') + '</b><span>度主 ' + esc(cx.lifeDegreeLord || '—') + '</span></div>' +
           '<div class="itp-ds-row"><span>身宫</span><b>' + esc(fmtHouse(cx.selfHouse)) + '</b><span>身度 ' + esc(fmtXiu(cx.selfXiu) || '—') + '</span></div>' +
           '<div class="itp-ds-row"><span>天官</span><b>' + (tg ? esc(fmtPlanet(tg)) : '—') + '</b></div>' +
+          '<div class="itp-ds-row"><span>星情</span><b>' + esc('月支' + (cx.monthBranch || '—') + '·' + (cx.season || '—') + '令') +
+          '</b><span>' + esc((cx.isEarthMonth ? '四季土旺' : ((cx.seasonElem || '—') + '旺')) + ' · ' + (cx.dayNight || '—')) + '</span></div>' +
           '</div>';
       }).join('') + '</div>';
       if (!a.dualComplete) {
@@ -2129,7 +2475,7 @@
     }
     return '<section class="card itp-head-card" id="itp-top">' +
       '<header class="card-head"><h3>离线占断（双盘）</h3><span class="itp-badge">知识库规则 · 本地运行</span></header>' +
-      '<p class="itp-note">依据内嵌知识库明文条件与双盘全量数据自动匹配：天官、财官、经络贯穿（细目 03-1 / 03-3 / 03-5）取<b>黄道今宿盘</b>；果老、琴堂（细目 02-*、03-4、04-*、07-*）取<b>赤道恒星盘</b>；两系并见者双盘对照。每条结论附引文出处，可点开细目/详解；未覆盖处标“资料未载”，不作确定性宿命断言。十神化曜按知识库 03-1“生年干定十神化曜”重算，与星盘页化曜栏的 Moira 起例可能不同，本页以重算者为准。</p>' +
+      '<p class="itp-note">依据内嵌知识库明文条件与双盘全量数据自动匹配：<b>星情为占断先导</b>（四时月令、旺相休囚死、昼夜向明/背曜、七政四时喜忌），再按原文归属取盘。取盘首要，<b>绝不能混</b>：天官、财官及天官八法/经络贯穿（细目 03-*）取<b>黄道今宿盘</b>；果老（细目 02-*）、琴堂（细目 04-*）等取<b>赤道恒星盘</b>；专题 07-* 按所引原文归属（引果老/琴堂者赤道，引天官/星命说证等天官系者黄道）；两系并见者才双盘对照。每条结论附引文出处，可点开细目/详解或原典；未覆盖处标“资料未载”，不作确定性宿命断言。十神化曜按知识库 03-1“生年干定十神化曜”重算，与星盘页化曜栏的 Moira 起例可能不同，本页以重算者为准。</p>' +
       '<div class="itp-meta">' + titleBits.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>' +
       dualSum +
       '<div class="itp-summary" id="itpSummary"></div>' +
@@ -2159,6 +2505,7 @@
     var K = window.KnowledgeDB;
     if (!K || !K.loaded) return null;
     var total = 0, ok = 0, fails = [];
+    var rawTotal = 0, rawOk = 0;
     var itemSet = {}, itemChecked = {}, itemOk = 0, itemTotal = 0, itemFails = [];
     var docNorm = {};
     RULES.forEach(function (r) {
@@ -2169,9 +2516,13 @@
           docNorm[qu.doc] = d ? norm(d.content) : '';
         }
         var needle = norm(qu.t);
-        if (docNorm[qu.doc] && docNorm[qu.doc].indexOf(needle) >= 0) ok++;
-        else fails.push(r.id + ':' + qu.item);
-        if (!itemSet[qu.item]) {
+        var isRaw = String(qu.doc || '').indexOf('detail-') !== 0;
+        if (isRaw) rawTotal++;
+        if (docNorm[qu.doc] && docNorm[qu.doc].indexOf(needle) >= 0) {
+          ok++;
+          if (isRaw) rawOk++;
+        } else fails.push(r.id + ':' + qu.item);
+        if (!isRaw && !itemSet[qu.item]) {
           itemSet[qu.item] = true;
           itemTotal++;
           var it = K.getItem(qu.item);
@@ -2183,6 +2534,7 @@
     var stats = K.stats();
     return {
       total: total, ok: ok, fails: fails,
+      rawTotal: rawTotal, rawOk: rawOk,
       itemTotal: itemTotal, itemOk: itemOk, itemFails: itemFails,
       stats: stats
     };
@@ -2202,8 +2554,9 @@
     }
     var st = res.stats || {};
     var status = st.status || {};
-    var text = '引文自检：' + res.ok + '/' + res.total + ' 条原句在对应纲目详解中逐字命中；出处细目 ' +
-      res.itemOk + '/' + res.itemTotal + ' 可定位；知识库 ' + (st.items || '—') + ' 细目（● ' +
+    var text = '引文自检：' + res.ok + '/' + res.total + ' 条原句在对应纲目详解或原典中逐字命中；出处细目 ' +
+      res.itemOk + '/' + res.itemTotal + ' 可定位' +
+      (res.rawTotal ? '；原典引文 ' + res.rawOk + '/' + res.rawTotal + ' 逐字命中' : '') + '；知识库 ' + (st.items || '—') + ' 细目（● ' +
       (status['●'] || 0) + ' / ○ ' + (status['○'] || 0) + ' / ✗ ' + (status['✗'] || 0) + '）、' +
       (st.docs || '—') + ' 文档。';
     if (res.fails.length || res.itemFails.length) {
@@ -2302,7 +2655,8 @@
     analyze: analyze,
     _rules: RULES,
     _aspects: ASPECTS,
-    _q: q
+    _q: q,
+    _starMood: starMood
   };
 
   if (document.readyState === 'loading')

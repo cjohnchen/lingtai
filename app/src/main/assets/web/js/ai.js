@@ -1,4 +1,4 @@
-/* 灵台星海 · AI 断课（DeepSeek 流式 + 离线知识库节录） */
+/* 星海琼林 · AI 断课（DeepSeek 流式 + 离线知识库节录） */
 (function () {
   'use strict';
 
@@ -43,17 +43,17 @@
   var KB_TOPICS = {
     '01-1': ['排盘', '盘制', '星盘构成', '黄道', '恒星'],
     '01-2': ['十一曜', '十二宫', '二十八宿', '干支', '神煞', '十二长生', '化曜', '纳音'],
-    '01-3': ['阴阳', '五行', '生克', '四时', '昼夜', '旺衰', '力量'],
+    '01-3': ['阴阳', '五行', '生克', '四时', '昼夜', '旺衰', '力量', '星情', '月令', '旺相休囚死', '向明', '背曜'],
     '02-1': ['命度主', '命宫', '宫主', '身主', '身度', '命主', '太极'],
-    '02-2': ['十一曜', '象意', '星体', '五行', '生克'],
-    '02-3': ['气数', '四时'],
+    '02-2': ['十一曜', '象意', '星体', '五行', '生克', '星情', '四时'],
+    '02-3': ['气数', '四时', '星情', '月令', '旺相休囚死', '四时喜忌', '向明', '背曜'],
     '02-4': ['十二宫', '宫位', '强宫', '弱宫', '宫主'],
     '02-5': ['先天心法', '后天心法', '心法'],
     '02-6': ['八格', '合忌', '格局'],
     '02-7': ['至宝论', '用星', '命度主', '受克'],
     '02-8': ['天星化曜', '化曜'],
     '03-1': ['天官', '化曜', '十神', '文星', '魁星', '正官'],
-    '03-2': ['变五行', '生克'],
+    '03-2': ['变五行', '生克', '四时', '四时喜忌', '星情', '月令'],
     '03-3': ['填冲守钓', '守冲', '钓', '经络', '贯串', '天官八法'],
     '03-4': ['叠天官', '叠', '命主化官', '化官', '科甲', '天官'],
     '03-5': ['财官', '正财', '偏财', '印', '财帛', '官禄'],
@@ -155,13 +155,13 @@
   var pendingDelTimer = null;
 
   var SYSTEM_PROMPT = [
-    '你是「灵台星海」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）以及今人文章汇编《看盘入手》34 篇全文；《看盘入手》属今人汇编（非古籍），引用与论断须严守史料层次。',
+    '你是「星海琼林」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）以及今人文章汇编《看盘入手》34 篇全文；《看盘入手》属今人汇编（非古籍），引用与论断须严守史料层次。',
     '',
     '一、起手次第（据《看盘入手》今人汇编整理，非古籍；参《郑氏星案》原断）',
     '1. 先定太极为我：以命度为命（命度主），命宫为命之家（命宫主），月为身主（身宫、身度）；先看命宫、命度、身主月与身度落于何宫何度。',
-    '2. 次看全盘星态：十一曜顺逆、迟速、伏留、庙旺、升殿入垣、昼夜明晦、四时气数，以及四余、神煞、化曜。',
+    '2. 次看全盘星态（星情首要）：先看四时月令与旺相休囚死、昼夜向明/背曜、七政四时喜忌——夏日太阳与冬日太阳不同、昼火与夜火不同、冬木与春木不同，须逐星按时令与昼夜权衡；再看十一曜顺逆、迟速、伏留、庙旺、升殿入垣、四余、神煞、化曜。',
     '3. 察所喜、所忌星格与生克制化，以我为太极论吉凶；只取最紧要处，不逐星罗列。',
-    '4. 取盘规则：天官、财官、经络贯穿取黄道今宿盘；果老、琴堂取赤道恒星盘；两系并见者双盘对照。两盘结论若不同，须分别说明取盘与依据，不强行合并。',
+    '4. 取盘规则（首要，绝不能混）：天官、财官及天官八法/经络贯穿（细目 03-*）取黄道今宿盘；果老（细目 02-*）、琴堂（细目 04-*）等取赤道恒星盘；专题 07-* 按所引原文归属（引果老/琴堂者赤道，引天官/星命说证等天官系者黄道）；仅两系并见者才双盘对照。两盘结论若不同，须分别说明取盘与依据，不强行合并。',
     '',
     '二、据盘推演（核心方法）',
     '1. 先立事实：从盘面摘要逐项确认太极（命度主、命宫主、身主月、身度主）、十一曜落宫落宿、庙旺升殿、迟速伏留、昼夜四时、化曜神煞、格局喜忌与当前大限流年。盘面数据已尽量完整，必须充分利用，不得因某条细目未直接写明某一事项就停步。',
@@ -531,6 +531,8 @@
       push(ctx.lifeLord); push(ctx.lifeDegreeLord); push(ctx.selfDegreeLord);
       push(ctx.tianGuanStarName); push(ctx.wenXing); push(ctx.kuiXing);
       push(ctx.yearGan); push(ctx.dayNight);
+      push(ctx.monthBranch); push(ctx.season); push(ctx.seasonElem);
+      if (ctx.isEarthMonth) push('四季土');
       if (ctx.lifeHouse) { push(ctx.lifeHouse.name); push(ctx.lifeHouse.state); push(ctx.lifeHouse.stage); }
       if (ctx.selfHouse) { push(ctx.selfHouse.name); push(ctx.selfHouse.state); }
       var pat = raw.patterns || {};
@@ -551,6 +553,14 @@
         if (h.shensha && h.shensha.length) { hasShensha = true; h.shensha.slice(0, 6).forEach(push); }
         (h.planets || []).forEach(push);
       });
+      var sm = window.MoiraInterpret && window.MoiraInterpret._starMood ? window.MoiraInterpret._starMood(ctx) : null;
+      if (sm) {
+        push('星情'); push('四时'); push('月令'); push('旺相休囚死'); push('向明'); push('背曜');
+        push(sm.monthBranch); push(sm.season); push(sm.monthElem);
+        (sm.stars || []).forEach(function (x) {
+          push(x.state); push(x.xiang ? '向明' : ''); push(x.bei ? '背曜' : '');
+        });
+      }
       if (hasShensha) push('神煞');
       if (hasHuayao) push('化曜');
       if (ctx.tenGods) push('十神');
@@ -1254,6 +1264,22 @@
           (p.xiu ? ' 躔' + p.xiu : '') + (tags.length ? '（' + tags.join('，') + '）' : '');
       });
       lines.push('- 十一曜：' + pl.join('；'));
+      var sm = window.MoiraInterpret && window.MoiraInterpret._starMood ? window.MoiraInterpret._starMood(ctx) : null;
+      if (sm) {
+        var moodOrder = ['旺', '相', '休', '囚', '死'];
+        var moodSt = moodOrder.map(function (k) {
+          var els = Object.keys(sm.states).filter(function (e) { return sm.states[e] === k; });
+          return k + ' ' + (els.join('、') || '—');
+        }).join('，');
+        lines.push('- 四时星情：月支' + (sm.monthBranch || '—') + (sm.season ? '·' + sm.season + '令' : '') +
+          (sm.isEarthMonth ? '（四季土月，土旺）' : (sm.monthElem ? '（' + sm.monthElem + '旺）' : '')) +
+          '；旺相休囚死：' + moodSt + '；' + (ctx.dayNight || '—') +
+          ' 向明 ' + sm.xiang.join('、') + '；背曜 ' + sm.bei.join('、'));
+        lines.push('- 十一曜星情：' + sm.stars.map(function (x) {
+          return x.name + (x.elem && x.elem !== x.name ? '（' + x.elem + '）' : '') + (x.state || '—') +
+            (x.xiang ? '·向明' : (x.bei ? '·背曜' : '')) + '·' + (x.branch || '—') + (x.house || '');
+        }).join('；'));
+      }
       var hs = (ctx.houseList || []).map(function (h) {
         var tags = [];
         if (h.state) tags.push(h.state);
@@ -1302,6 +1328,13 @@
     });
     return out.join('；');
   }
+  function quoteCite(q) {
+    var doc = String((q && q.doc) || '');
+    if (doc.indexOf('raw-02-') === 0) return '〔原典·张果星宗〕';
+    if (doc.indexOf('raw-03-天官五星') === 0) return '〔原典·天官五星〕';
+    if (doc.indexOf('raw-') === 0) return '〔原典·' + doc.replace(/^raw-\d+-/, '').replace(/-$/, '') + '〕';
+    return '〔细目 ' + (q && q.item) + '〕';
+  }
   function buildLimitOfflineText(analysis) {
     if (!analysis || !analysis.limitRules) return '';
     var lines = ['【行限流年（据双盘）】'];
@@ -1325,7 +1358,7 @@
         lines.push('- [' + kindLabel + ']' + st + ' ' + (x.title || ''));
         if (x.detail) lines.push('  详情：' + cleanLine(x.detail));
         var qs = (x.quotes || []).map(function (q) {
-          return '“' + cleanLine(q.t) + '”〔细目 ' + q.item + '〕';
+          return '“' + cleanLine(q.t) + '”' + quoteCite(q);
         });
         if (qs.length) lines.push('  引文：' + qs.join('；'));
       });
@@ -1341,7 +1374,7 @@
         '；规则 ' + (c.rules || 0) + ' 条（原文条件 ' + (c.direct || 0) + '、据文义 ' + (c.derived || 0) +
         '）、盘面核对 ' + (c.fact || 0) + ' 项；条件合 ' + (c.match || 0) + '、部分合 ' + (c.partial || 0) +
         '、资料未载/待补 ' + (c.gaps || 0) + ' 项。',
-      '取盘：天官/财官/经络贯穿取黄道今宿盘；果老/琴堂取赤道恒星盘；标「双盘对照」者两盘均列。',
+      '星情：先看四时月令、旺相休囚死、昼夜向明/背曜与七政四时喜忌。取盘首要（绝不混盘）：天官/财官/天官八法·经络贯穿（03-*）取黄道今宿盘；果老（02-*）/琴堂（04-*）取赤道恒星盘；专题 07-* 随所引原文归属；标「双盘对照」者才两盘均列。',
       ''
     ];
     var limitText = buildLimitOfflineText(analysis);
@@ -1366,7 +1399,7 @@
         var dt = ruleDetailText(r);
         if (dt) lines.push('  详情：' + dt);
         var qs = (rule.quotes || []).map(function (q) {
-          return '“' + cleanLine(q.t) + '”〔细目 ' + q.item + '〕';
+          return '“' + cleanLine(q.t) + '”' + quoteCite(q);
         });
         if (qs.length) lines.push('  引文：' + qs.join('；'));
       });
@@ -2577,7 +2610,7 @@
     var d = currentData();
     if (!d.answer) { setStatus('err', '暂无断课内容可导出。'); return; }
     var lines = [];
-    lines.push('灵台星海 · AI 断课' + (d.reviewing ? '（复盘）' : ''));
+    lines.push('星海琼林 · AI 断课' + (d.reviewing ? '（复盘）' : ''));
     if (d.reviewing) lines.push('复盘存盘时间：' + fmtTime(d.ts));
     else lines.push('生成时间：' + fmtTime(S.lastTs || Date.now()));
     lines.push('模型：' + (d.model || '—') + '（thinking enabled，reasoning_effort=' + AI_EFFORT + '）');
@@ -2614,7 +2647,7 @@
     lines.push('说明：AI 生成内容可能有误，请以知识库原文与离线占断页为准；仅作传统文化研究参考，不作确定性宿命断言。');
     var text = lines.join('\n');
     var dnow = new Date();
-    var name = 'lingtai-ai-duanke-' + dnow.getFullYear() + pad2(dnow.getMonth() + 1) + pad2(dnow.getDate()) +
+    var name = 'xinghai-ai-duanke-' + dnow.getFullYear() + pad2(dnow.getMonth() + 1) + pad2(dnow.getDate()) +
       '-' + pad2(dnow.getHours()) + pad2(dnow.getMinutes()) + '.txt';
     if (BRIDGE && typeof BRIDGE.exportFile === 'function') {
       try {

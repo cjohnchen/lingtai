@@ -161,7 +161,7 @@ public class MoiraBridge {
     public String info() {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("ok", true);
-        res.put("app", "灵台星海");
+        res.put("app", "星海琼林");
         res.put("version", "1.10.0");
         res.put("offline", true);
         return Json.stringify(res);
@@ -177,7 +177,7 @@ public class MoiraBridge {
             byte[] bytes = (content == null ? "" : content).getBytes("UTF-8");
             String saved;
             if (Build.VERSION.SDK_INT >= 29) {
-                String sub = Environment.DIRECTORY_DOWNLOADS + "/LingtaiXinghai";
+                String sub = Environment.DIRECTORY_DOWNLOADS + "/XinghaiQionglin";
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 cv.put(MediaStore.MediaColumns.MIME_TYPE, type);
@@ -194,7 +194,7 @@ public class MoiraBridge {
                 } finally {
                     out.close();
                 }
-                saved = "下载/LingtaiXinghai/" + name;
+                saved = "下载/XinghaiQionglin/" + name;
             } else {
                 File dir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                 if (dir == null)
@@ -347,7 +347,7 @@ public class MoiraBridge {
             conn.setRequestProperty("Authorization", "Bearer " + apiKey);
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             conn.setRequestProperty("Accept", "text/event-stream");
-            conn.setRequestProperty("User-Agent", "LingtaiXinghai/1.10.0 (Android)");
+            conn.setRequestProperty("User-Agent", "XinghaiQionglin/1.10.0 (Android)");
             byte[] bytes = body.getBytes("UTF-8");
             conn.setFixedLengthStreamingMode(bytes.length);
             OutputStream out = conn.getOutputStream();
