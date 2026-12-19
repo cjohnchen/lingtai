@@ -146,8 +146,42 @@
     if (Math.hypot(cx - 500, cy - 500) < 78) return false;
     return true;
   }
-  function layoutModernLabels(items, restarts, dists) {
-    var das = [0, 12, -12, 24, -24, 36, -36, 48, -48, 60, -60, 75, -75, 90, -90, 110, -110, 130, -130, 150, -150, 180];
+  function pointLon(px, py) {
+    var b = Math.atan2(px - 500, -(py - 500)) * 180 / Math.PI;
+    return ((135 - b) % 360 + 360) % 360;
+  }
+  function layoutModernLabels(items, restarts) {
+    var radii = [];
+    for (var rr = 330; rr >= 90; rr -= 6) radii.push(rr);
+    items.forEach(function (it) {
+      var L = ((it.p.lon % 360) + 360) % 360;
+      var idx = Math.floor(L / 30) % 12;
+      var sb = { start: idx * 30, end: idx * 30 + 30 };
+      var lo = sb.start + 1.5, hi = sb.end - 1.5;
+      var cands = [];
+      for (var ri = 0; ri < radii.length; ri++) {
+        for (var dlon = -14; dlon <= 14; dlon += 2) {
+          var candL = L + dlon;
+          if (candL < lo || candL > hi) continue;
+          var pp = polar(radii[ri], bearing(candL));
+          var nameY = it.degTxt ? pp[1] - (it.degH + 2) / 2 : pp[1];
+          var degY = it.degTxt ? pp[1] + (it.nameH + 2) / 2 : pp[1];
+          var nl = pointLon(pp[0], nameY);
+          if (nl < sb.start + 0.8 || nl > sb.end - 0.8) continue;
+          if (it.degTxt) {
+            var dl = pointLon(pp[0], degY);
+            if (dl < sb.start + 0.8 || dl > sb.end - 0.8) continue;
+          }
+          var b = { x1: pp[0] - it.w / 2, x2: pp[0] + it.w / 2, y1: pp[1] - it.h / 2, y2: pp[1] + it.h / 2 };
+          if (!modernRectOk(b)) continue;
+          var dist = Math.hypot(pp[0] - it.pt[0], pp[1] - it.pt[1]);
+          var cost = dist + Math.abs(dlon) * 2.5;
+          cands.push({ x: pp[0], y: pp[1], box: b, cost: cost });
+        }
+      }
+      cands.sort(function (a, b) { return a.cost - b.cost; });
+      it._cands = cands;
+    });
     var seed = 20261218;
     function rnd() { seed = (seed * 1664525 + 1013904223) & 0x7fffffff; return seed / 0x7fffffff; }
     function shuffle(arr) {
@@ -166,29 +200,19 @@
       var ok = true;
       for (var i = 0; i < order.length; i++) {
         var it = order[i];
-        var ux = it.pt[0] - 500, uy = it.pt[1] - 500;
-        var ul = Math.sqrt(ux * ux + uy * uy) || 1;
-        ux /= ul; uy /= ul;
-        var best = null;
-        for (var di = 0; di < dists.length; di++) {
-          for (var ai = 0; ai < das.length; ai++) {
-            var ar = rad(das[ai]), ca = Math.cos(ar), sa = Math.sin(ar);
-            var vx = ux * ca - uy * sa, vy = ux * sa + uy * ca;
-            var px = it.pt[0] + vx * dists[di], py = it.pt[1] + vy * dists[di];
-            var b = { x1: px - it.w / 2, x2: px + it.w / 2, y1: py - it.h / 2, y2: py + it.h / 2 };
-            if (!modernRectOk(b)) continue;
-            var hit = false;
-            for (var j = 0; j < placedBoxes.length; j++) {
-              if (rectHit(placedBoxes[j], b, 3)) { hit = true; break; }
-            }
-            if (hit) continue;
-            var cost = dists[di] + Math.abs(das[ai]) * 1.4;
-            if (!best || cost < best.cost) best = { x: px, y: py, box: b, cost: cost };
+        var cands = it._cands;
+        var chosen = null;
+        for (var ci = 0; ci < cands.length; ci++) {
+          var cand = cands[ci];
+          var hit = false;
+          for (var j = 0; j < placedBoxes.length; j++) {
+            if (rectHit(placedBoxes[j], cand.box, 3)) { hit = true; break; }
           }
+          if (!hit) { chosen = cand; break; }
         }
-        if (!best) { ok = false; break; }
-        it.pick = best;
-        placedBoxes.push(best.box);
+        if (!chosen) { ok = false; break; }
+        it.pick = chosen;
+        placedBoxes.push(chosen.box);
       }
       if (ok) return true;
     }
@@ -423,14 +447,12 @@
         ' · 黄经 ' + p.lon.toFixed(2) + '°' + (p.house ? ' · ' + p.house + '宫' : ''));
     });
 
-    // 行星标签：星名 + 宿度（碰撞避让，确定性布局）
-    var NEAR_D = [30, 42, 54, 66, 78, 90, 102, 114, 126];
-    var FAR_D = [30, 42, 54, 66, 78, 90, 102, 114, 126, 150, 175, 200, 230, 260, 290];
-    function tryModernStage(fullTxt, degMain, degOther, restarts, dists) {
+    // 行星标签：星名 + 宿度（碰撞避让，确定性布局；标签始终留在本宫扇区内）
+    function tryModernStage(fullTxt, nameFs, degMain, degOther, restarts) {
       placed.forEach(function (it) {
         var sel = opts.highlight === it.p.key;
         it.sel = sel;
-        it.nameFs = sel ? 31 : 27;
+        it.nameFs = sel ? nameFs + 4 : nameFs;
         it.degFs = it.outer ? degMain : degOther;
         it.nameH = it.nameFs + 2;
         it.degTxt = fullTxt ? fmtXiuFull(it.p.xiu, false) : fmtXiuFull(it.p.xiu, true);
@@ -439,12 +461,21 @@
         it.h = it.nameH + (it.degTxt ? it.degH + 2 : 0) + 4;
         delete it.pick;
       });
-      return layoutModernLabels(placed, restarts, dists);
+      return layoutModernLabels(placed, restarts);
     }
-    var laidOut = tryModernStage(true, 16, 15, 24, NEAR_D);
-    if (!laidOut) laidOut = tryModernStage(false, 16, 15, 30, NEAR_D);
-    if (!laidOut) laidOut = tryModernStage(false, 14, 13, 36, NEAR_D);
-    if (!laidOut) laidOut = tryModernStage(false, 13, 12, 36, FAR_D);
+    var modernStages = [
+      [true, 27, 16, 15, 24],
+      [false, 27, 16, 15, 30],
+      [false, 24, 14, 13, 30],
+      [false, 20, 12, 11, 36],
+      [false, 16, 10, 9, 40],
+      [false, 13, 8, 8, 40]
+    ];
+    var laidOut = false;
+    for (var ms = 0; ms < modernStages.length && !laidOut; ms++) {
+      var msg = modernStages[ms];
+      laidOut = tryModernStage(msg[0], msg[1], msg[2], msg[3], msg[4]);
+    }
     if (!laidOut) {
       // 兜底：旧式近邻错层
       placed.sort(function (a, b) { return a.deg - b.deg; });

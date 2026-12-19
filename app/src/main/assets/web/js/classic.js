@@ -154,11 +154,45 @@
     if (Math.hypot(cx - 500, cy - 500) < 135) return false;
     return true;
   }
+  function pointLon(px, py) {
+    var b = Math.atan2(px - 500, -(py - 500)) * 180 / Math.PI;
+    return ((135 - b) % 360 + 360) % 360;
+  }
+  function sectorBounds(lon) {
+    var L = ((lon % 360) + 360) % 360;
+    var idx = Math.floor(L / 30) % 12;
+    return { start: idx * 30, end: idx * 30 + 30 };
+  }
   function layoutClassicLabels(items, restarts) {
     var radii = [];
-    for (var rr = 276; rr >= 150; rr -= 8) radii.push(rr);
-    var das = [0];
-    for (var dd = 4; dd <= 180; dd += 4) { das.push(dd); if (dd < 180) das.push(-dd); }
+    for (var rr = 288; rr >= 122; rr -= 4) radii.push(rr);
+    items.forEach(function (it) {
+      var L = ((it.lon % 360) + 360) % 360;
+      var sb = sectorBounds(L);
+      var lo = sb.start + 1.5, hi = sb.end - 1.5;
+      var cands = [];
+      for (var ri = 0; ri < radii.length; ri++) {
+        for (var dlon = -15; dlon <= 15; dlon += 1) {
+          var candL = L + dlon;
+          if (candL < lo || candL > hi) continue;
+          var p = polar(radii[ri], bearing(candL));
+          var nameY = it.degTxt ? p[1] - (it.degH + 2) / 2 : p[1];
+          var degY = it.degTxt ? p[1] + (it.nameH + 2) / 2 : p[1];
+          var nl = pointLon(p[0], nameY);
+          if (nl < sb.start + 0.8 || nl > sb.end - 0.8) continue;
+          if (it.degTxt) {
+            var dl = pointLon(p[0], degY);
+            if (dl < sb.start + 0.8 || dl > sb.end - 0.8) continue;
+          }
+          var b = { x1: p[0] - it.w / 2, x2: p[0] + it.w / 2, y1: p[1] - it.h / 2, y2: p[1] + it.h / 2 };
+          if (!classicRectOk(b)) continue;
+          var cost = Math.abs(dlon) * 2.8 + Math.abs(radii[ri] - (it.main ? 242 : 218)) * 1.2;
+          cands.push({ x: p[0], y: p[1], ang: bearing(candL), r: radii[ri], da: dlon, box: b, cost: cost });
+        }
+      }
+      cands.sort(function (a, b) { return a.cost - b.cost; });
+      it._cands = cands;
+    });
     var seed = 20261218;
     function rnd() { seed = (seed * 1664525 + 1013904223) & 0x7fffffff; return seed / 0x7fffffff; }
     function shuffle(arr) {
@@ -177,25 +211,19 @@
       var ok = true;
       for (var i = 0; i < order.length; i++) {
         var it = order[i];
-        var best = null;
-        for (var ri = 0; ri < radii.length; ri++) {
-          for (var di = 0; di < das.length; di++) {
-            var ang = it.ang + das[di];
-            var p = polar(radii[ri], ang);
-            var b = { x1: p[0] - it.w / 2, x2: p[0] + it.w / 2, y1: p[1] - it.h / 2, y2: p[1] + it.h / 2 };
-            if (!classicRectOk(b)) continue;
-            var hit = false;
-            for (var j = 0; j < placed.length; j++) {
-              if (rectHit(placed[j], b, 2)) { hit = true; break; }
-            }
-            if (hit) continue;
-            var cost = Math.abs(radii[ri] - (it.main ? 242 : 218)) * 1.2 + Math.abs(das[di]) * 1.5;
-            if (!best || cost < best.cost) best = { x: p[0], y: p[1], ang: ang, r: radii[ri], da: das[di], box: b, cost: cost };
+        var cands = it._cands;
+        var chosen = null;
+        for (var ci = 0; ci < cands.length; ci++) {
+          var cand = cands[ci];
+          var hit = false;
+          for (var j = 0; j < placed.length; j++) {
+            if (rectHit(placed[j], cand.box, 1)) { hit = true; break; }
           }
+          if (!hit) { chosen = cand; break; }
         }
-        if (!best) { ok = false; break; }
-        it.pick = best;
-        placed.push(best.box);
+        if (!chosen) { ok = false; break; }
+        it.pick = chosen;
+        placed.push(chosen.box);
       }
       if (ok) return true;
     }
@@ -477,25 +505,36 @@
       }
       return tiers[tiers.length - 1];
     }
-    // 宿度标签：先试「宿名+五行 度°分′秒″」，再回退纯数字，再缩小字号
-    function tryClassicStage(fullTxt, degMain, degOther, restarts) {
+    // 宿度标签：先试「宿名+五行 度°分′秒″」，再回退纯数字、缩小字号
+    function tryClassicStage(fullTxt, nameMain, nameOther, degMain, degOther, restarts) {
       placed.forEach(function (it) {
         var sel = opts.highlight === it.p.key;
         it.sel = sel;
-        it.nameFs = sel ? (it.main ? 44 : 38) : (it.main ? 40 : 34);
+        it.nameFs = sel ? (it.main ? nameMain + 4 : nameOther + 4) : (it.main ? nameMain : nameOther);
         it.degFs = it.main ? degMain : degOther;
         it.nameH = it.nameFs + 2;
         it.degTxt = fullTxt ? fmtXiuFull(it.p.xiu, false) : fmtXiuFull(it.p.xiu, true);
         it.degH = it.degTxt ? Math.round(it.degFs * 1.18) : 0;
-        it.w = Math.max(measureText(it.p.name, it.nameFs), measureText(it.degTxt, it.degFs)) + 12;
+        it.w = Math.max(measureText(it.p.name, it.nameFs), measureText(it.degTxt, it.degFs)) + 10;
         it.h = it.nameH + (it.degTxt ? it.degH + 2 : 0) + 4;
         delete it.pick;
       });
       return layoutClassicLabels(placed, restarts);
     }
-    var laidOut = tryClassicStage(true, 18, 16, 24);
-    if (!laidOut) laidOut = tryClassicStage(false, 18, 16, 30);
-    if (!laidOut) laidOut = tryClassicStage(false, 16, 15, 36);
+    var classicStages = [
+      [true, 40, 34, 18, 16, 24],
+      [false, 40, 34, 18, 16, 30],
+      [false, 34, 30, 15, 14, 30],
+      [false, 28, 25, 13, 12, 36],
+      [false, 23, 21, 11, 10, 40],
+      [false, 19, 18, 9, 9, 40],
+      [false, 16, 15, 8, 8, 40]
+    ];
+    var laidOut = false;
+    for (var cs = 0; cs < classicStages.length && !laidOut; cs++) {
+      var stg = classicStages[cs];
+      laidOut = tryClassicStage(stg[0], stg[1], stg[2], stg[3], stg[4], stg[5]);
+    }
     if (!laidOut) {
       // 兜底：旧式分圈，保证每颗星仍有星名与宿度
       placed.forEach(function (it) {
