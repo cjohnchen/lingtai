@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WIN="$ROOT/windows"
-VERSION="${VERSION:-1.15.3}"
+VERSION="${VERSION:-1.16.0}"
 JRE_URL="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip"
 JRE_NAME="OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip"
 JRE_DIR_NAME="jdk-21.0.13.1+2-jre"

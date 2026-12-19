@@ -10,8 +10,8 @@ android {
         applicationId 'org.athomeprojects.moira'
         minSdk 26
         targetSdk 34
-        versionCode 28
-        versionName '1.15.3'
+        versionCode 29
+        versionName '1.16.0'
     }
 
     signingConfigs {

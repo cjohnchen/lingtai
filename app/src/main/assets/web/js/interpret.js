@@ -68,6 +68,11 @@
     '甲': '月', '乙': '日', '丙': '罗', '丁': '计', '戊': '火',
     '己': '金', '庚': '水', '辛': '孛', '壬': '炁', '癸': '木'
   };
+  // 流年天禄（十干禄）：甲禄在寅、乙卯、丙戊巳、丁己午、庚申、辛酉、壬亥、癸子
+  var LU_BY_GAN = {
+    '甲': '寅', '乙': '卯', '丙': '巳', '丁': '午', '戊': '巳',
+    '己': '午', '庚': '申', '辛': '酉', '壬': '亥', '癸': '子'
+  };
   var GEN = { '木': '火', '火': '土', '土': '金', '金': '水', '水': '木' };
   var KE = { '木': '土', '土': '水', '水': '火', '火': '金', '金': '木' };
   // 星情：十一曜五行（四余依《张果星宗》四余用：紫炁木之余、月孛水之余、罗睺火之余、计都土之余）
@@ -834,6 +839,44 @@
 
     // ---- 小限法五层流星（今人文章《看小限法在七政四余中的深入应用》） ----
     var lifeElem = starWuXing(ctx.lifeDegreeLord || ctx.lifeLord || '');
+    // ---- 本年顶星（限行顶度；细目 05-5） ----
+    // 本年限度自岁首逆行至岁末，经过本命星曜所躔之度即「本年顶星」；对宫对度属冲、三方属钓，不算顶星。
+    var dingxing = { hasRange: false, stars: [], start: '', end: '', now: '', span: 0, progressed: null };
+    var ls = meta.limitStart || {}, le = meta.limitEnd || {};
+    if (typeof ls.lon === 'number' && typeof le.lon === 'number') {
+      var dxSpan = ((ls.lon - le.lon) % 360 + 360) % 360;
+      if (dxSpan >= 0 && dxSpan < 30) {
+        dingxing.hasRange = true;
+        dingxing.start = ls.text || '';
+        dingxing.end = le.text || '';
+        dingxing.now = limitNow.text || '';
+        dingxing.span = dxSpan;
+        var dxProgressed = (typeof limitNow.lon === 'number') ? ((ls.lon - limitNow.lon) % 360 + 360) % 360 : null;
+        dingxing.progressed = dxProgressed;
+        var dxStars = [];
+        (ctx.planetList || []).forEach(function (p) {
+          if (p.aux || typeof p.lon !== 'number') return;
+          var d = ((ls.lon - p.lon) % 360 + 360) % 360;
+          if (d > dxSpan + 0.001) return;
+          var pe = starWuXing(p.name);
+          var passed = null, remain = null;
+          if (dxProgressed != null) {
+            if (dxProgressed + 0.001 >= d) passed = true;
+            else { passed = false; remain = d - dxProgressed; }
+          }
+          dxStars.push({
+            name: p.name, lon: p.lon, xiu: p.xiu || '',
+            branch: p.branch || (p.house && p.house.branch) || '',
+            houseName: (p.house && p.house.name) || (ctx.housesByBranch && ctx.housesByBranch[p.branch] && ctx.housesByBranch[p.branch].name) || '',
+            elem: pe, relLife: elemRelation(lifeElem, pe),
+            gap: (typeof limitNow.lon === 'number') ? lonGapDeg(limitNow.lon, p.lon) : null,
+            passed: passed, remain: remain, d: d
+          });
+        });
+        dxStars.sort(function (a, b) { return a.d - b.d; });
+        dingxing.stars = dxStars;
+      }
+    }
     var xxLord = xxHouse ? (xxHouse.element || xxHouse.ruler || '') : '';
     var xxLordElem = starWuXing(xxLord);
     var xxLordNatal = xxLord ? (ctx.planetsByName[xxLord] || null) : null;
@@ -991,8 +1034,46 @@
     nowXxLordOrbit.forEach(function (n) { if (n.harms.length) nowXxLordHarmFlag = true; });
     nowXxLordNatalOrbit.forEach(function (n) { if (n.harms.length) nowXxLordHarmFlag = true; });
 
+    // ---- 郑氏星案限运流年取法（细目 05-1/05-4/05-5/05-7；专题笔记 note-05-05） ----
+    // 原断以「限路」为体、今岁流年/流星/流煞为用；原案不说「太岁」，以流年干支取天禄/禄元/禄马。
+    var nowPillars = (meta.nowPillars || []).slice();
+    var nowPillar = nowPillars[0] || '';
+    var nowMonthPillar = nowPillars[1] || '';
+    var nowGan = nowPillar ? nowPillar.charAt(0) : '';
+    var nowMonthBranch = nowMonthPillar ? nowMonthPillar.charAt(1) : '';
+    var nowSeason = SEASON_BY_BRANCH[nowMonthBranch] || '';
+    var luBranch = LU_BY_GAN[nowGan] || '';
+    function relFillChongDiao(center, branch) {
+      if (!center || !branch) return '';
+      if (center === branch) return '填';
+      if (opp(center) === branch) return '冲';
+      if (sanhe(center, branch)) return '钓';
+      return '';
+    }
+    var luRelLimit = relFillChongDiao(cur && cur.branch, luBranch);
+    var luRelLife = relFillChongDiao(ctx.lifeBranch, luBranch);
+    var luInLimit = luRelLimit === '填';
+    var luInLife = luRelLife === '填';
+    var nowStarObjs = [];
+    nowRaw.forEach(function (p) {
+      var pb = p.branch || (p.house && p.house.branch) || '';
+      var hn = (p.house && p.house.name) || (ctx.housesByBranch[pb] && ctx.housesByBranch[pb].name) || '';
+      var pe = starWuXing(p.name);
+      nowStarObjs.push({
+        name: p.name, lon: p.lon, xiu: p.xiu || '',
+        branch: pb, houseName: hn, elem: pe,
+        state: p.state || '', status: p.status || [],
+        shensha: p.shensha || [], huayao: p.huayao || [],
+        posLimit: cur ? spherePos(cur.branch, pb) : '',
+        posLife: spherePos(ctx.lifeBranch, pb),
+        relLife: elemRelation(lifeElem, pe),
+        retro: /逆|退/.test(String(p.state || ''))
+      });
+    });
+
     return {
       nowDate: nowDate, nowAge: meta.nowAge, taiSui: taiSui, taiBranch: taiBranch,
+      lifeBranch: ctx.lifeBranch || '',
       cur: cur, house: house,
       limitLord: house ? house.element : '',
       limitStars: house ? (house.planets || []) : [],
@@ -1001,6 +1082,7 @@
       xx: xx, xxHouse: xxHouse, yx: yx, yxHouse: yxHouse,
       nowStarsInLimit: nowStarsInLimit, changeFirstYear: changeFirstYear,
       hasNow: hasNow,
+      dingxing: dingxing,
       lifeElem: lifeElem, lifeDegreeLord: ctx.lifeDegreeLord || '',
       xxBranch: xxBranch, xxNatalOrbit: xxNatalOrbit,
       xxLord: xxLord, xxLordElem: xxLordElem,
@@ -1023,7 +1105,12 @@
       nowXxLord: nowXxLord,
       nowXxLordOrbit: nowXxLordOrbit,
       nowXxLordNatalOrbit: nowXxLordNatalOrbit,
-      nowXxLordHarmFlag: nowXxLordHarmFlag
+      nowXxLordHarmFlag: nowXxLordHarmFlag,
+      nowPillars: nowPillars, nowPillar: nowPillar, nowMonthPillar: nowMonthPillar,
+      nowGan: nowGan, nowMonthBranch: nowMonthBranch, nowSeason: nowSeason,
+      luBranch: luBranch, luRelLimit: luRelLimit, luRelLife: luRelLife,
+      luInLimit: luInLimit, luInLife: luInLife,
+      nowStarObjs: nowStarObjs
     };
   }
 
@@ -2792,6 +2879,9 @@
     if (doc.indexOf('raw-') === 0) return '原典·' + doc.replace(/^raw-\d+-/, '').replace(/-$/, '');
     var zm = /^zheng-(\d{2})-notes$/.exec(doc);
     if (zm) return '今人注释本·星案 ' + zm[1];
+    var zr = /^zheng-(\d{2})$/.exec(doc);
+    if (zr) return '星案·郑氏 ' + zr[1];
+    if (doc === 'note-05-05') return '笔记·郑氏星案限运流年';
     return '';
   }
   function quoteHtml(qu) {
@@ -2876,6 +2966,27 @@
     } else {
       facts.push({ k: '当前大限', v: '资料未载（未启用流年或盘面缺大限）' });
     }
+    if (L.dingxing && L.dingxing.hasRange) {
+      var dxs = L.dingxing.stars || [];
+      if (dxs.length) {
+        var dxFact = dxs.map(function (x) {
+          var t = x.name + '（' + (x.xiu || '—') + '，' + x.branch + (x.houseName ? '·' + x.houseName : '') + '，' + x.elem +
+            (x.relLife ? '，与命度主' + x.relLife : '') +
+            (x.gap != null ? '，距当前限度 ' + Number(x.gap).toFixed(2) + '°' : '') +
+            (x.passed === true ? '，限度已过（已顶）' : (x.passed === false && x.remain != null ? '，限度未到（约差 ' + Number(x.remain).toFixed(2) + '°）' : '')) + '）';
+          return t;
+        }).join('、');
+        facts.push({
+          k: '本年顶星（限行顶度）',
+          v: '本年限度自 ' + (L.dingxing.start || '—') + ' 逆行至 ' + (L.dingxing.end || '—') + '（约 ' + Number(L.dingxing.span).toFixed(2) + '°），顶到本命 ' + dxFact
+        });
+      } else {
+        facts.push({
+          k: '本年顶星（限行顶度）',
+          v: '本年限度所行范围 ' + (L.dingxing.start || '—') + ' → ' + (L.dingxing.end || '—') + ' 未见本命星曜之度（非顶星）'
+        });
+      }
+    }
     if (L.taiSui) {
       facts.push({ k: '流年太岁', v: L.taiSui + '（' + L.taiBranch + '）' + (L.taiRel ? '，与大限宫：' + L.taiRel : '') + (L.taiLifeRel ? '；与命宫：' + L.taiLifeRel : '；与命宫无填冲钓') });
     }
@@ -2885,6 +2996,37 @@
     }
     if (L.yx && L.yx.branch) facts.push({ k: '月限', v: L.yx.branch + (L.yxHouse ? '·' + L.yxHouse.name : '') });
     if (L.nowStarsInLimit && L.nowStarsInLimit.length) facts.push({ k: '流年星入限宫', v: L.nowStarsInLimit.join('、') });
+    if (L.nowPillar) {
+      facts.push({
+        k: '流年四柱 / 月令',
+        v: (L.nowPillars || []).join(' ') + '（流年 ' + L.nowPillar + '，年干 ' + (L.nowGan || '—') +
+          '；流年月支 ' + (L.nowMonthBranch || '—') + (L.nowSeason ? '·' + L.nowSeason + '令' : '') + '）'
+      });
+    }
+    if (L.luBranch) {
+      facts.push({
+        k: '流年天禄（郑氏星案取用）',
+        v: '流年' + (L.nowPillar || '—') + '，年干' + (L.nowGan || '—') + ' → 天禄在' + L.luBranch +
+          '；与大限宫' + (L.cur ? L.cur.branch : '—') + '：' + (L.luRelLimit || '无填冲钓') +
+          '；与命宫' + (L.lifeBranch || '—') + '：' + (L.luRelLife || '无填冲钓') +
+          (L.luRelLimit === '填' ? '（天禄正落限上；原案案02「流年天禄在限」为喜，仍须合看流年冲对与神煞，作喜中之惧）' : '') +
+          '。原案以今岁干支取天禄/禄元/禄马，不说「太岁」。'
+      });
+    }
+    if (L.nowStarObjs && L.nowStarObjs.length) {
+      var nsFactText = L.nowStarObjs.map(function (n) {
+        var bits = [n.name + '（' + n.branch + (n.houseName ? '·' + n.houseName : '') + '，' + (n.elem || '—')];
+        if (n.xiu) bits.push('躔' + n.xiu);
+        if (n.state) bits.push(n.state);
+        if (n.status && n.status.length) bits.push(n.status.join('/'));
+        if (n.retro) bits.push('退行/未顺');
+        if (n.posLimit) bits.push('与大限' + n.posLimit);
+        if (n.posLife) bits.push('与命宫' + n.posLife);
+        if (n.relLife) bits.push('与命度主' + n.relLife);
+        return bits.join('，') + '）';
+      }).join('、');
+      facts.push({ k: '流年星曜（宫宿状态及与限关系）', v: nsFactText });
+    }
     if (L.xxBranch) {
       facts.push({ k: '命主属性', v: (L.lifeDegreeLord || '—') + (L.lifeElem ? '（' + L.lifeElem + '，取命度主）' : '') });
       var natalIn = [], natalAspect = [];
@@ -2969,6 +3111,33 @@
         detail: '大限于' + L.cur.startDate + '交入' + L.cur.name + '宫，尚在换限第一年。原文并明言据文义。',
         quotes: [q('换限、换度：大限交度、小限交宫，为事业转折之期', '07-5')]
       });
+    }
+    if (L.dingxing && L.dingxing.hasRange) {
+      var dxs = L.dingxing.stars || [];
+      if (dxs.length) {
+        var dxText = dxs.map(function (x) {
+          return x.name + '（' + (x.xiu || '—') + '，' + x.branch + (x.houseName ? '·' + x.houseName : '') + '，' + x.elem +
+            (x.relLife ? '，与命度主' + x.relLife : '') +
+            (x.gap != null ? '，距当前限度 ' + Number(x.gap).toFixed(2) + '°' : '') +
+            (x.passed === true ? '，本年限度已过其度（已顶）' : (x.passed === false && x.remain != null ? '，本年限度尚未到其度（约差 ' + Number(x.remain).toFixed(2) + '°）' : '')) + '）';
+        }).join('、');
+        rules.push({
+          kind: 'derived', status: 'derived', title: '本年顶星（限行顶度）',
+          detail: '本年限度自 ' + (L.dingxing.start || '—') + ' 逆行至 ' + (L.dingxing.end || '—') + '（约 ' + Number(L.dingxing.span).toFixed(2) + '°），经过本命星曜之度，属本年「限行顶度」（顶星）：' + dxText +
+            '。顶星本义为限行顶到本命星曜所躔之度，吉凶看所顶之星星性、原守、流年、太岁之生克，不可见顶即断吉凶；对宫对度属「冲」、三方属「钓（对照）」，均不作顶星；古籍过/脱/差/离为特定语境宽差，不设统一 ±1° 扩顶。',
+          quotes: [
+            q('凡限行顶度，看所顶之星与原守、流年、太岁之生克', '05-5'),
+            q('原吉凶星顶度，又当以情之轻重分祸福之大小', '05-5'),
+            q('星受克者，限行顶度处必死', '05-5')
+          ]
+        });
+      } else {
+        rules.push({
+          kind: 'fact', status: 'fact', title: '本年顶星（限行顶度）',
+          detail: '本年限度自 ' + (L.dingxing.start || '—') + ' 逆行至 ' + (L.dingxing.end || '—') + '（约 ' + Number(L.dingxing.span).toFixed(2) + '°），所行范围未见本命星曜之度，本年无顶星。',
+          quotes: [q('凡限行顶度，看所顶之星与原守、流年、太岁之生克', '05-5')]
+        });
+      }
     }
     if (L.xxBranch) {
       rules.push({
@@ -3095,10 +3264,112 @@
         });
       }
     }
+    // ---- 郑氏星案限运流年取法（原断分层；专题笔记 note-05-05） ----
+    if (L.hasNow && L.luBranch) {
+      var luWhere = L.luRelLimit === '填'
+        ? '正落大限宫' + (L.cur ? L.cur.branch : '')
+        : (L.luRelLimit ? '与大限宫' + (L.cur ? L.cur.branch : '') + '成' + L.luRelLimit : '与大限宫无填冲钓');
+      var luLifeWhere = L.luRelLife === '填'
+        ? '落命宫' + (L.lifeBranch || '')
+        : (L.luRelLife ? '与命宫' + (L.lifeBranch || '') + '成' + L.luRelLife : '与命宫无填冲钓');
+      rules.push({
+        kind: 'derived', status: 'derived', title: '流年天禄（郑氏星案取用）',
+        detail: '今岁' + L.nowPillar + '，年干' + L.nowGan + '，流年天禄在' + L.luBranch + '（十干禄：甲寅、乙卯、丙戊巳、丁己午、庚申、辛酉、壬亥、癸子）；' +
+          luWhere + '，' + luLifeWhere + '。原案案02以「流年天禄在限」为添丁转职之喜，同时见「流土对冲」仍断「喜中之惧」；' +
+          '案02又谓禄元对照可「假杀为权」。天禄只作流年取用之一，不脱离限路、流星、神煞独断。',
+        quotes: [
+          q('参之今岁丙辰，流年天禄在限（丙禄在巳）', '05-7', 'zheng-02'),
+          q('惟流土对冲，犹未免喜中之惧也', '05-7', 'zheng-02'),
+          q('过此一二载禄元对照，而假杀为权，其名愈显', '05-7', 'zheng-02')
+        ]
+      });
+    }
+    if (L.hasNow && L.nowStarObjs && L.nowStarObjs.length) {
+      var relStars = L.nowStarObjs.filter(function (n) { return n.posLimit || n.retro; });
+      var relText = L.nowStarObjs.map(function (n) {
+        var bits = [n.name + '（' + n.branch + (n.houseName ? '·' + n.houseName : '')];
+        if (n.posLimit) bits.push('与大限' + n.posLimit);
+        if (n.posLife) bits.push('与命宫' + n.posLife);
+        if (n.relLife) bits.push('与命度主' + n.relLife);
+        if (n.state) bits.push(n.state);
+        if (n.retro) bits.push('退行/未顺');
+        return bits.join('，') + '）';
+      }).join('、');
+      rules.push({
+        kind: 'derived', status: 'derived',
+        title: '流年流星入限/冲钓/退行（郑氏星案取用）',
+        detail: '流年星曜与限关系：' + relText + '。' +
+          (relStars.length ? '其中入限/对限/三合或退行未顺者：' + relStars.map(function (n) { return n.name + (n.posLimit ? '（' + n.posLimit + '）' : '') + (n.retro ? '退行/未顺' : ''); }).join('、') + '。' : '') +
+          '原案以「今岁流星」入限、对冲、流煞往来、退行未顺断逐年动静：案35今岁流星空有夏间之喜，奈天雄在限、阳刃亦同；案02流土对冲为喜中之惧；案29流上退行宜株守；案38时下流星未顺。' +
+          '流年星关系只列盘面征象，吉凶仍须合限路强弱、生克与神煞；原案不用「顶星」「太岁」字样。',
+        quotes: [
+          q('观之今岁流星，夏间则当有喜，奈天雄在限，阳刃亦同', '05-7', 'zheng-35'),
+          q('惟流土对冲，犹未免喜中之惧也', '05-7', 'zheng-02'),
+          q('今岁秋冬，流上退行，犹不宜妄动，株守为上', '05-7', 'zheng-29'),
+          q('但时下流星未顺', '05-7', 'zheng-38')
+        ]
+      });
+    }
+    if (L.cur) {
+      rules.push({
+        kind: 'derived', status: L.changeFirstYear ? 'partial' : 'derived',
+        title: '郑氏限路取用（限宫/限主/限度主与交送）',
+        detail: '当前限路：大限' + L.cur.name + '宫（' + L.cur.branch + '），限宫主' + (L.limitLord || '—') +
+          '，限度 ' + (L.limitNow.text || L.limitNow.xiu || '—') + '（宿度主 ' + (L.limitXiuElem || '—') + '）' +
+          (L.changeFirstYear ? '，本年为换限第一年（初交之际）' : '') +
+          '。原案先看限宫、限主、限度主得地与生克（如限主升殿、命限俱力、限主受伤于木、限度主弱），' +
+          '逢出 X 入 Y、交送、初交则断「喜中之惧」「得中之失」，须合流年流煞。',
+        quotes: [
+          q('四十六出翼人张，交送之际，固不可不谨', '05-1', 'zheng-02'),
+          q('限于戌亥交送未定之际，况加流煞往来', '05-7', 'zheng-12'),
+          q('限主升殿', '05-1', 'zheng-13'),
+          q('命限俱力', '05-1', 'zheng-23')
+        ]
+      });
+    }
+    if (L.hasNow) {
+      rules.push({
+        kind: 'derived', status: 'derived',
+        title: '流年神煞叠加与季节月令（郑氏星案取用）',
+        detail: '原案流年神煞重「加临何处」（在命、在限、对照）并与原局神煞叠并看轻重（如案16「今岁天雄在限，阳刃地雌在未」、案35「天雄在限，阳刃亦同」、案32「羊刃在命，天雄在限……六月飞廉加限七月加身」）；应期以春夏秋冬或月份断（如案01「秋末冬初，谨之则吉。来岁春夏之间，亦然」）。双鱼戏水注谓「此处流年郑氏未以流月断之，而直接以四时断之」属今人注家语，非原断。本盘流年季节为' + (L.nowSeason || '—') + '令（流年月支 ' + (L.nowMonthBranch || '—') + '）；流年神煞须查神煞表/外盘，引擎未列者不臆补。',
+        quotes: [
+          q('今岁天雄在限，阳刃地雌在未', '05-7', 'zheng-16'),
+          q('秋末冬初，谨之则吉。来岁春夏之间，亦然', '05-7', 'zheng-01'),
+          q('此处流年郑氏未以流月断之，而直接以四时断之', '05-7', 'zheng-04-notes', '双鱼戏水')
+        ]
+      });
+    }
+    if (L.cur) {
+      rules.push({
+        kind: 'derived', status: 'derived',
+        title: '限年叠加与分寸（郑氏星案取用）',
+        detail: '原案先限后年、吉凶合看：限强可压煞（案19「是岁流煞继至，可畏之甚，幸限木高无咎」），限弱则喜中带惧（案02 天禄在限而流土对冲）；' +
+          '以「若戒谨小心，则吉无不利」作条件式劝诫，遇止数只作审慎寿元断语，不换算现代具体死期，不作确定性宿命断言。',
+        quotes: [
+          q('是岁流煞继至，可畏之甚，幸限木高无咎', '05-7', 'zheng-19'),
+          q('若戒谨小心，则吉无不利', '05-7', 'zheng-40'),
+          q('如已见之于前，反有添丁之喜', '05-1', 'zheng-27')
+        ]
+      });
+    }
     return rules;
   }
   function limitStaticRules() {
     return [
+      {
+        kind: 'fact', status: 'fact', title: '顶星（顶度）取用与辨义',
+        detail: '顶星（顶度）本义为星曜或行限之度直接顶在某宫度，行限语境即限行顶到本命星曜所躔之度（尤命度、限度、天官、限主），关键在「度」而非同宫泛称。对宫同度属「冲/对度」、三方同度属「钓/吊照/对照」，均不称顶星。顶星只是触发条件，吉凶看所顶之星星性与原守、流年、太岁生克，不可见顶即断。古籍「过日一二度犹应」「脱一二度贵」「顶度差二三度名曰脱煞」等皆特定语境宽差，无统一 ±1° 通则，本页不设 ±1° 扩顶。今人文章（虚中之行·踏歌独行，2026-09-09，非古籍）称「顶星存在偏差」，仅指应期可前后差一年左右，非定义扩展。',
+        quotes: [
+          q('命度主与天官顶星相遇', '05-5'),
+          q('冲：天官与命主对宫对度', '05-5'),
+          q('钓：三方吊照', '05-5'),
+          q('若二星拱合对照不顶者，主贵', '05-5'),
+          q('凡限行日度，在本度必应，过日一二度犹应', '05-5'),
+          q('顶官魁不贵，脱一二度贵', '05-5'),
+          q('若顶度差二三度名曰脱煞，又名合贵局', '05-5'),
+          xq('假设一颗星体在25年顶起，那么应象的时间可以在25年，也可以是24年、26年', '05-7')
+        ]
+      },
       {
         kind: 'fact', status: 'fact', title: '大限看法',
         detail: '大限所行宫、限主、限度主及限宫所守星如上方盘面；限度主与限宫主“二主皆要得地”为原文原则。',
@@ -3125,6 +3396,59 @@
         quotes: [
           q('小限宫中起生月，为月限，论月吉凶', '05-6'),
           q('流年吉凶全看内会外会：流星与原守相会，谓之内会；流星自来会合，谓之外会', '05-4')
+        ]
+      },
+      {
+        kind: 'fact', status: 'fact', title: '郑氏星案限运流年取法（40 案原断）',
+        detail: '《张果星宗》卷十郑氏星案 40 案原断以「限路」为体（所行限宫、限主、限度主、出 X 入 Y 交送、限行遇星与止数、生克财官三方援救、神煞加临、顺逆未顺），以今岁流年/流星/流煞落在限上为用（流年干支天禄禄元、流星入限冲钓退行、流年神煞叠加、季节月令应期、限年叠加）；先限后年、吉凶合看（喜中之惧/得中之失）、生克定性质、分寸审慎。详见专题笔记 note-05-05 与纲目详解第 8 节。',
+        quotes: [
+          q('必先看限路强弱与限主、限度主生克，再看流年加临；不可撇开限路单看流年', '05-1', 'note-05-05'),
+          q('不以单一吉星断吉、单一凶星断凶', '05-1', 'note-05-05'),
+          q('原案以四时、月令断流年之应期，并非逐月排流月', '05-7', 'note-05-05')
+        ]
+      },
+      {
+        kind: 'fact', status: 'fact', title: '郑氏原断术语边界与注家分层',
+        detail: '原断常用「限路」「交送」「流年」「流星」「流煞」「今岁」「来岁」「限主」「限度」；全文「洞微」「顶星」「顶度」「飞限」「阳九」「太岁」0 见，「小限」仅 1 见为案 25「国印临官加于大小限中」之「大小限」连称，并非小限法推算流年；李光浦新诠明言「郑氏在诠释四十星案时并没有用小限之法」。九紫注、李光浦新诠、双鱼戏水之补充与校勘（交立春为宫限之始、上关下关、慢星快星、神煞随太岁变、真吊照法、四时断流年、校勘等）均属今人注家，非郑氏原断、非古籍；引用须按注家分别标注。',
+        quotes: [
+          q('「小限」仅 1 见，为案 25「国印临官加于大小限中」之「大小限」连称，并非以小限法推算流年', '05-1', 'note-05-05'),
+          q('郑氏在诠释四十星案时并没有用小限之法', '05-7', 'zheng-35-notes', '李光浦'),
+          q('索性以流年为准，在限路上以交立春为宫限之始', '05-7', 'zheng-35-notes', '李光浦'),
+          q('神煞随太岁而变，每年变化', '05-4', 'zheng-04-notes', '双鱼戏水')
+        ]
+      },
+      {
+        kind: 'fact', status: 'fact', title: '郑氏限路层技巧（原断）',
+        detail: '限路层：限宫/限主/限度主并看（限主升殿、命限俱力、限主受伤、限度主弱、限木失宫）；出 X 入 Y、交送与初交为转折节点（喜中之惧、得中之失）；限行遇星、遇煞与止数；生克制化、财官与三方援救；神煞分本命/限上原有与今岁流年加临；顺逆迟速与「未顺」。止数属原案审慎寿元断语，不可脱离全盘单凭一星坐实。',
+        quotes: [
+          q('限主升殿', '05-1', 'zheng-13'),
+          q('命限俱力', '05-1', 'zheng-23'),
+          q('限主受伤于木', '05-1', 'zheng-06'),
+          q('限度主弱', '05-1', 'zheng-07'),
+          q('七十四角火冲止', '05-1', 'zheng-03')
+        ]
+      },
+      {
+        kind: 'fact', status: 'fact', title: '郑氏流年层技巧（原断）',
+        detail: '流年层：以今岁干支取流年天禄/禄元/禄马（丙禄在巳等）；流年流星入限、冲钓、流煞、退行未顺；流年神煞（天雄、阳刃、地雌、飞廉、暗煞、流煞等）重加临何处与叠并；季节月令断应期（不逐月排流月）；限年叠加权衡轻重。原案说「今岁」「流年」「流星」「流煞」，不用「太岁」字样。',
+        quotes: [
+          q('参之今岁丙辰，流年天禄在限（丙禄在巳）', '05-7', 'zheng-02'),
+          q('观之今岁流星，夏间则当有喜，奈天雄在限，阳刃亦同', '05-7', 'zheng-35'),
+          q('今岁秋冬，流上退行，犹不宜妄动，株守为上', '05-7', 'zheng-29'),
+          q('今岁天雄在限，阳刃地雌在未', '05-7', 'zheng-16'),
+          q('明后岁来入禄马之乡，又升一步', '05-7', 'zheng-03')
+        ]
+      },
+      {
+        kind: 'fact', status: 'fact', title: '郑氏星案注家补充与校勘（非原断、非古籍）',
+        detail: '李光浦新诠：不用小限法、以交立春为宫限之始、上关下关、吉曜未来先作吉/凶神过去始为凶、土慢木快、校勘星案 32「五十二」之「二」应作「一」与「天狗」误植「天雄」、星案 23「相品宫应始于十九岁」；双鱼戏水：慢星快星分主流年与流月、神煞随太岁而变、琴堂真吊照法、四时断流年、六亲本命五行参限。均为今人注家之说，不得称郑氏原文或古籍。',
+        quotes: [
+          q('送煞迎煞，劫头刃尾往往是上关、下关之地', '05-1', 'zheng-35-notes', '李光浦'),
+          q('吉曜未来先作吉，凶神过去始为凶', '05-1', 'zheng-35-notes', '李光浦'),
+          q('土之为害慢而缓，木则快而速', '05-1', 'zheng-35-notes', '李光浦'),
+          q('批语中「五十二」之「二」应修正为「一」', '05-1', 'zheng-32-notes', '李光浦'),
+          q('相品宫应始于十九岁', '05-1', 'zheng-23-notes', '李光浦'),
+          q('琴堂家称此为真吊照法也', '05-4', 'zheng-04-notes', '双鱼戏水')
         ]
       }
     ];
@@ -3154,7 +3478,6 @@
         '</div>';
     });
     var gaps = [
-      '顶星（05-5 ✗ 待补）：现有材料未见专章，仅存散条，本页不作顶星专项推断。',
       '阳九限（05-2 ○）：起例、顺逆、逐年吉凶细目未明，不可据以推演。',
       '月限（05-6 ○）：逐月逐日细目资料未载；流星（05-7）已据今人研习文章（虚中之行，非古籍）补小限法五层流星，古籍逐星逐度应事表仍待补。'
     ];
@@ -3168,13 +3491,6 @@
   }
   function gapsCardHtml() {
     var items = [
-      {
-        title: '05-5 顶星（✗ 待补）',
-        text: '知识库细目 05-5 标 ✗ 待补；现有材料未见专章，仅存散条，本页不作顶星专项推断。',
-        quotes: [
-          q('现有材料未见专章，仅存上述散条', '05-5')
-        ]
-      },
       {
         title: '07-8 合盘与占卜（✗ 待补）',
         text: '现有材料没有合盘专篇，也没有七政四余占卜盘专篇；不可据单盘法冒充合盘/占卜法。本页不提供合盘与占卜断语。',
@@ -3211,8 +3527,8 @@
     });
     return '<section class="card itp-aspect" id="itp-gaps">' +
       '<header class="card-head itp-head"><h3><span class="itp-no">缺</span>资料未载与待补声明</h3>' +
-      '<span class="itp-count">知识库 4 条 ✗ 细目</span></header>' +
-      '<p class="itp-note">本页规则全部出自内嵌知识库明文（细目 01-3 至 07-7、纲目详解及其所引原典明文），不补写、不臆断；未找到可套用明文条件者标“资料未载”。知识库 4 条 ✗ 待补细目如下：</p>' +
+      '<span class="itp-count">知识库 3 条 ✗ 细目</span></header>' +
+      '<p class="itp-note">本页规则全部出自内嵌知识库明文（细目 01-3 至 07-7、纲目详解及其所引原典明文），不补写、不臆断；未找到可套用明文条件者标“资料未载”。知识库 3 条 ✗ 待补细目如下：</p>' +
       '<div class="itp-rules">' + html + '</div>' +
       '</section>';
   }
