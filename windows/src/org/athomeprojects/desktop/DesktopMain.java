@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class DesktopMain {
     public static final String APP_NAME = "星海琼林";
-    public static final String VERSION = "1.15.2";
+    public static final String VERSION = "1.15.3";
     public static final int DEFAULT_PORT = 17654;
     private static final int MAX_PORT_TRIES = 11;
 

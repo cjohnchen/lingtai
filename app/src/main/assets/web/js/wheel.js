@@ -154,6 +154,17 @@
     var radii = [];
     for (var rr = 330; rr >= 90; rr -= 6) radii.push(rr);
     items.forEach(function (it) {
+      var nT = it._tiers.length;
+      it._tierCands = [];
+      // 兜底先用最小档，保证即使布局失败也有合法字号
+      var last = it._tiers[nT - 1];
+      it.nameFs = last.nameFs; it.degFs = last.degFs; it.nameH = last.nameH;
+      it.degTxt = last.degTxt; it.degH = last.degH; it.w = last.w; it.h = last.h;
+    });
+    function tierCands(it, ti) {
+      var cached = it._tierCands[ti];
+      if (cached) return cached;
+      var T = it._tiers[ti];
       var L = ((it.p.lon % 360) + 360) % 360;
       var idx = Math.floor(L / 30) % 12;
       var sb = { start: idx * 30, end: idx * 30 + 30 };
@@ -164,24 +175,36 @@
           var candL = L + dlon;
           if (candL < lo || candL > hi) continue;
           var pp = polar(radii[ri], bearing(candL));
-          var nameY = it.degTxt ? pp[1] - (it.degH + 2) / 2 : pp[1];
-          var degY = it.degTxt ? pp[1] + (it.nameH + 2) / 2 : pp[1];
+          var nameY = T.degTxt ? pp[1] - (T.degH + 2) / 2 : pp[1];
+          var degY = T.degTxt ? pp[1] + (T.nameH + 2) / 2 : pp[1];
           var nl = pointLon(pp[0], nameY);
           if (nl < sb.start + 0.8 || nl > sb.end - 0.8) continue;
-          if (it.degTxt) {
+          if (T.degTxt) {
             var dl = pointLon(pp[0], degY);
             if (dl < sb.start + 0.8 || dl > sb.end - 0.8) continue;
           }
-          var b = { x1: pp[0] - it.w / 2, x2: pp[0] + it.w / 2, y1: pp[1] - it.h / 2, y2: pp[1] + it.h / 2 };
+          var b = { x1: pp[0] - T.w / 2, x2: pp[0] + T.w / 2, y1: pp[1] - T.h / 2, y2: pp[1] + T.h / 2 };
           if (!modernRectOk(b)) continue;
           var dist = Math.hypot(pp[0] - it.pt[0], pp[1] - it.pt[1]);
           var cost = dist + Math.abs(dlon) * 2.5;
-          cands.push({ x: pp[0], y: pp[1], box: b, cost: cost });
+          cands.push({ x: pp[0], y: pp[1], box: b, cost: cost,
+            nameFs: T.nameFs, degFs: T.degFs, nameH: T.nameH, degTxt: T.degTxt, degH: T.degH, w: T.w, h: T.h });
         }
       }
       cands.sort(function (a, b) { return a.cost - b.cost; });
-      it._cands = cands;
+      it._tierCands[ti] = cands;
+      return cands;
+    }
+    // 按宫分组：同宫统一字号（先选能容纳全宫的最大字号），各宫互不拖累
+    var groups = [];
+    for (var s = 0; s < 12; s++) groups.push([]);
+    items.forEach(function (it) {
+      var L = ((it.p.lon % 360) + 360) % 360;
+      groups[Math.floor(L / 30) % 12].push(it);
     });
+    var active = groups.filter(function (g) { return g.length; });
+    active.forEach(function (g) { g.sort(function (a, b) { return a.deg - b.deg; }); });
+    active.sort(function (a, b) { return b.length - a.length || a[0].deg - b[0].deg; });
     var seed = 20261218;
     function rnd() { seed = (seed * 1664525 + 1013904223) & 0x7fffffff; return seed / 0x7fffffff; }
     function shuffle(arr) {
@@ -191,31 +214,112 @@
       }
       return arr;
     }
-    for (var att = 0; att < restarts; att++) {
-      var order = items.slice();
-      if (att === 0) order.sort(function (a, b) { return a.deg - b.deg; });
-      else if (att === 1) order.sort(function (a, b) { return b.deg - a.deg; });
-      else shuffle(order);
-      var placedBoxes = [];
-      var ok = true;
+    var placedBoxes = [];
+    var levels = items.length ? Math.ceil(items[0]._tiers.length / 2) : 0;
+    function findFor(it, ti, boxes) {
+      var cands = tierCands(it, ti);
+      for (var ci = 0; ci < cands.length; ci++) {
+        var cand = cands[ci];
+        var hit = false;
+        for (var j = 0; j < boxes.length; j++) {
+          if (rectHit(boxes[j], cand.box, 3)) { hit = true; break; }
+        }
+        if (!hit) return cand;
+      }
+      return null;
+    }
+    function tryGroup(order, level, mixed, numOnly) {
+      var added = [];
+      var picks = [];
       for (var i = 0; i < order.length; i++) {
         var it = order[i];
-        var cands = it._cands;
         var chosen = null;
-        for (var ci = 0; ci < cands.length; ci++) {
-          var cand = cands[ci];
-          var hit = false;
-          for (var j = 0; j < placedBoxes.length; j++) {
-            if (rectHit(placedBoxes[j], cand.box, 3)) { hit = true; break; }
+        if (mixed) {
+          // 保证不超过保底档位的前提下，优先给该星选更大的字号
+          var maxTi = Math.min(it._tiers.length - 1, level * 2 + 1);
+          for (var ti = 0; ti <= maxTi && !chosen; ti++)
+            chosen = findFor(it, ti, placedBoxes.concat(added));
+        } else if (numOnly) {
+          // 仅纯数字宿度：避免先放的星占满全称宽框
+          var tn = level * 2 + 1;
+          if (tn < it._tiers.length) chosen = findFor(it, tn, placedBoxes.concat(added));
+        } else {
+          // 同档内先试全称宿度，再试纯数字
+          for (var k = 0; k < 2 && !chosen; k++) {
+            var tk = level * 2 + k;
+            if (tk >= it._tiers.length) break;
+            chosen = findFor(it, tk, placedBoxes.concat(added));
           }
-          if (!hit) { chosen = cand; break; }
         }
-        if (!chosen) { ok = false; break; }
-        it.pick = chosen;
-        placedBoxes.push(chosen.box);
+        if (!chosen) return null;
+        picks.push({ it: it, c: chosen });
+        added.push(chosen.box);
       }
-      if (ok) return true;
+      return picks;
     }
+    function commit(picks) {
+      for (var i = 0; i < picks.length; i++) {
+        var it = picks[i].it, c = picks[i].c;
+        it.pick = c;
+        it.nameFs = c.nameFs; it.degFs = c.degFs; it.nameH = c.nameH;
+        it.degTxt = c.degTxt; it.degH = c.degH; it.w = c.w; it.h = c.h;
+        placedBoxes.push(c.box);
+      }
+    }
+    function ordersOf(group) {
+      if (group.length <= 1) return [group];
+      if (group.length <= 5) {
+        // 小宫直接枚举所有放置顺序，保证能找到可行排法
+        var perms = [];
+        var arr = group.slice();
+        (function gen(a, l) {
+          if (l === a.length) { perms.push(a.slice()); return; }
+          for (var i = l; i < a.length; i++) {
+            var t = a[l]; a[l] = a[i]; a[i] = t;
+            gen(a, l + 1);
+            t = a[l]; a[l] = a[i]; a[i] = t;
+          }
+        })(arr, 0);
+        return perms;
+      }
+      var out = [group, group.slice().reverse()];
+      var extra = Math.min(restarts, 12);
+      for (var e = out.length; e < extra; e++) out.push(shuffle(group.slice()));
+      return out;
+    }
+    for (var gi = 0; gi < active.length; gi++) {
+      var group = active[gi];
+      var done = false;
+      var uniPicks = null;
+      for (var level = 0; level < levels && !done; level++) {
+        var orders = ordersOf(group);
+        // 先尽量保留全称宿度，再全部退回纯数字（字号不降）
+        for (var mo = 0; mo < 2 && !done; mo++) {
+          for (var oi = 0; oi < orders.length && !done; oi++) {
+            var picks = tryGroup(orders[oi], level, false, mo === 1);
+            if (picks) { done = true; uniPicks = picks; }
+          }
+        }
+      }
+      if (done) {
+        commit(uniPicks);
+      } else {
+        // 极拥挤时退化为同宫逐星选档
+        var orders2 = ordersOf(group);
+        for (var o2 = 0; o2 < orders2.length && !done; o2++) {
+          var picks2 = tryGroup(orders2[o2], levels - 1, true, false);
+          if (picks2) { commit(picks2); done = true; }
+        }
+      }
+      if (!done) break;
+    }
+    if (placedBoxes.length === items.length) return true;
+    // 布局失败：恢复最小档字段，配合上层兜底
+    items.forEach(function (it) {
+      var last = it._tiers[it._tiers.length - 1];
+      it.nameFs = last.nameFs; it.degFs = last.degFs; it.nameH = last.nameH;
+      it.degTxt = last.degTxt; it.degH = last.degH; it.w = last.w; it.h = last.h;
+    });
     return false;
   }
 
@@ -447,35 +551,34 @@
         ' · 黄经 ' + p.lon.toFixed(2) + '°' + (p.house ? ' · ' + p.house + '宫' : ''));
     });
 
-    // 行星标签：星名 + 宿度（碰撞避让，确定性布局；标签始终留在本宫扇区内）
-    function tryModernStage(fullTxt, nameFs, degMain, degOther, restarts) {
-      placed.forEach(function (it) {
-        var sel = opts.highlight === it.p.key;
-        it.sel = sel;
-        it.nameFs = sel ? nameFs + 4 : nameFs;
-        it.degFs = it.outer ? degMain : degOther;
-        it.nameH = it.nameFs + 2;
-        it.degTxt = fullTxt ? fmtXiuFull(it.p.xiu, false) : fmtXiuFull(it.p.xiu, true);
-        it.degH = it.degTxt ? Math.round(it.degFs * 1.18) : 0;
-        it.w = Math.max(measureText(it.p.name, it.nameFs), measureText(it.degTxt, it.degFs)) + 12;
-        it.h = it.nameH + (it.degTxt ? it.degH + 2 : 0) + 4;
-        delete it.pick;
-      });
-      return layoutModernLabels(placed, restarts);
-    }
-    var modernStages = [
-      [true, 27, 16, 15, 24],
-      [false, 27, 16, 15, 30],
-      [false, 24, 14, 13, 30],
-      [false, 20, 12, 11, 36],
-      [false, 16, 10, 9, 40],
-      [false, 13, 8, 8, 40]
+    // 行星标签：星名 + 宿度（按宫独立选择最大可放下的字号，同宫统一字号，标签始终留在本宫扇区内）
+    var modernLevels = [
+      [27, 16, 15],
+      [24, 14, 13],
+      [20, 12, 11],
+      [16, 10, 9],
+      [13, 8, 8]
     ];
-    var laidOut = false;
-    for (var ms = 0; ms < modernStages.length && !laidOut; ms++) {
-      var msg = modernStages[ms];
-      laidOut = tryModernStage(msg[0], msg[1], msg[2], msg[3], msg[4]);
-    }
+    placed.forEach(function (it) {
+      var sel = opts.highlight === it.p.key;
+      it.sel = sel;
+      it._tiers = [];
+      modernLevels.forEach(function (lv) {
+        var nameFs = sel ? lv[0] + 4 : lv[0];
+        var degFs = it.outer ? lv[1] : lv[2];
+        var nameH = nameFs + 2;
+        // 同字号下先试全称「宿名+五行 度°分′秒″」，再试纯数字
+        [true, false].forEach(function (full) {
+          var degTxt = full ? fmtXiuFull(it.p.xiu, false) : fmtXiuFull(it.p.xiu, true);
+          var degH = degTxt ? Math.round(degFs * 1.18) : 0;
+          var w = Math.max(measureText(it.p.name, nameFs), measureText(degTxt, degFs)) + 12;
+          var h = nameH + (degTxt ? degH + 2 : 0) + 4;
+          it._tiers.push({ nameFs: nameFs, degFs: degFs, nameH: nameH, degTxt: degTxt, degH: degH, w: w, h: h });
+        });
+      });
+      delete it.pick;
+    });
+    var laidOut = layoutModernLabels(placed, 30);
     if (!laidOut) {
       // 兜底：旧式近邻错层
       placed.sort(function (a, b) { return a.deg - b.deg; });
