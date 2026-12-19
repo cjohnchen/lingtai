@@ -709,6 +709,18 @@ public class ChartEngine {
         out.put("nowPlanets", nowPlanets);
         out.put("hasNow", hasNow);
 
+        // ---- 流年神煞（按支） ----
+        Hashtable nt = hasNow ? (Hashtable) cf("now_table") : null;
+        List<String> nowShenshaAllowed = Arrays.asList(
+                Resource.getStringArray("now_master_display_list"));
+        Map<String, Object> nowShenshaMap = new LinkedHashMap<>();
+        for (int i = 0; i < zodiac.length; i++) {
+            String br = zodiac[i];
+            Object nv = nt != null ? nt.get(br) : null;
+            nowShenshaMap.put(br, extractShenshaNames(nv, nowShenshaAllowed));
+        }
+        out.put("nowShensha", nowShenshaMap);
+
         // ---- branches / xiu / houses ----
         List<Object> branches = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
@@ -774,6 +786,11 @@ public class ChartEngine {
             }
             hm.put("stage", stage);
             hm.put("shensha", shensha);
+
+            @SuppressWarnings("unchecked")
+            List<String> nowSs = (List<String>) nowShenshaMap.get(branch);
+            hm.put("nowShensha", nowSs != null ? new ArrayList<>(nowSs)
+                    : new ArrayList<>());
 
             // planets in this house
             List<String> hPlanets = new ArrayList<>();
@@ -1083,6 +1100,35 @@ public class ChartEngine {
             hm.put("strength", desc.substring(c + 1).split("\\s+")[0].trim()
                     .replaceAll("[。，,].*$", ""));
         }
+    }
+
+    private static List<String> extractShenshaNames(Object value,
+            List<String> allowed) {
+        List<String> out = new ArrayList<>();
+        if (value == null)
+            return out;
+        List<String> raw = new ArrayList<>();
+        if (value instanceof Object[]) {
+            for (Object o : (Object[]) value)
+                raw.add(o == null ? null : o.toString());
+        } else if (value instanceof List) {
+            for (Object o : (List<?>) value)
+                raw.add(o == null ? null : o.toString());
+        }
+        int count = raw.size();
+        if (value instanceof Object[] && count > 0 && count % 2 == 0)
+            count = count / 2;
+        for (int i = 0; i < count; i++) {
+            String s = raw.get(i);
+            if (s == null || s.isEmpty())
+                continue;
+            if (allowed != null && !allowed.isEmpty()
+                    && !allowed.contains(s))
+                continue;
+            if (!out.contains(s))
+                out.add(s);
+        }
+        return out;
     }
 
     private static List<String> toStringList(Object o) {

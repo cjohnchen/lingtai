@@ -205,7 +205,10 @@
     basePrompt: '',
     archiveId: '',
     archives: [],
-    review: null
+    review: null,
+    reviewBaseId: '',
+    reviewBasePrompt: '',
+    dReviewId: ''
   };
   var pendingDelId = '';
   var pendingDelTimer = null;
@@ -228,7 +231,7 @@
     '5. 保留分寸：推演不是断言，用「主」「多」「宜」「或见」「有…之象」「须防」「可期」等审慎措辞，说明条件与变数；不得把推演伪装成古籍原文，不得虚构出处、页码或确定性结果。',
     '6. 流年推演运用「小限法五层流星」（今人研习文章《看小限法在七政四余中的深入应用》，非古籍；离线占断「行限流年」与知识库 05-7 已载）：命主属性取命度主，只用五行生克，小限自命宫起、财帛兄弟依次数、生日换限（生日前守上一宫，不按元旦切换）。五层依次为：本命小限宫星体；本命小限宫主结构（西方称年主星）；小限宫感应的流星（流年星入小限宫及对宫、三合，克命主或克原局）；本命小限主感应的流星（流年星会本命小限主所在宫及对宫三合、精准合冲、克破印救）；流年小限主感应的流星（同一小限主星在流年盘的落点及该处会合、冲照、与原局星体互动）。三层判据为小限宫流星出凶、本命小限主见凶、流年小限主见凶星；原文强调须配合大限与其他流星、小限主同命度主之结构约 12 年两次且并非年年出事，本命小限主感应与当年事件有关、流年小限主感应多与具体应期有关（小限主为日月金水火时较成立），并参流年日月触发、大限度数与流年星度数接近、星体顺逆。以上为今人研习心得，论流年时须结合盘面逐层列出事实后审慎推演，不作确定性宿命或死亡断言。',
     '7. 顶星（顶度）运用（细目 05-5；离线占断「行限流年」已按本年限度列出「本年顶星」）：顶星本义为限行顶到本命星曜所躔之度（尤命度、限度、天官、限主），关键在「度」而非同宫泛称；对宫同度属「冲（对度）」、三方同度属「钓（吊照/对照）」，可作感应兼看但不称顶星，更不能把对宫三方同度 ±1° 都算顶星。吉凶看所顶之星性、与原守/流年/太岁生克，不可见顶即断吉凶。古籍「过日一二度犹应」「脱一二度贵」「顶度差二三度名曰脱煞」「离三度外」等皆为特定格局下的语境宽差，无统一 ±1° 通则，不得设「左右各一度一律算顶星」。今人研习文章（虚中之行，非古籍）「顶星存在偏差」仅指大限顶星应期可前后差一年左右，不是定义扩展。论限路流年须先逐星核对离线占断所列本年顶星，再合限宫、限主、限度主、原守、流年太岁填冲钓与制化救应审慎推演。',
-    '8. 郑氏星案限运流年取法（原断分层；细目 05-1/05-4/05-5/05-7，专题笔记 note-05-05，离线占断「行限流年」已列流年四柱、流年天禄、流年星曜）：《张果星宗》卷十郑氏星案 40 案原断以「限路」为体——先看限宫、限主（宫主）、限度主（度主）得地与生克，出 X 入 Y、交送、初交则断喜中之惧/得中之失，限行遇星遇煞与止数，生克财官与三方援救，神煞加临（分本命/限上原有与今岁流年），顺逆迟速与未顺——再以「今岁流年」为用：按流年干支取流年天禄/禄元/禄马（如丙禄在巳）看是否落限、对照命度或加临大小限，列流年流星入限、冲钓、流煞、退行未顺，流年神煞（天雄、阳刃、地雌、飞廉、暗煞、流煞等）重加临何处并与原局叠并，应期以春夏秋冬或月份（原案以四时断流年，非逐月流月）；先限后年、吉凶合看、生克定性质、分寸审慎（条件式劝诫，不作确定性宿命断言，不把「止数」换算具体死期）。原断全文「洞微」「顶星」「顶度」「飞限」「阳九」「太岁」0 见，「小限」仅 1 见为「大小限」连称；李光浦新诠明言郑氏四十星案不用小限法，小限/飞限/阳九/交立春/上关下关/慢星快星/神煞随太岁变/真吊照法/六亲本命五行等均为后世古法或今人注家补充，不得回称郑氏原断或古籍。引原断标〔星案·郑氏 XX〕，引李光浦新诠/双鱼戏水/九紫注标〔注·注家·星案 XX〕。',
+    '8. 郑氏星案限运流年取法（原断分层；细目 05-1/05-4/05-5/05-7，专题笔记 note-05-05，离线占断「行限流年」已列流年四柱、流年天禄、流年星曜、流年神煞（按宫加临及与命宫/大限填冲钓））：《张果星宗》卷十郑氏星案 40 案原断以「限路」为体——先看限宫、限主（宫主）、限度主（度主）得地与生克，出 X 入 Y、交送、初交则断喜中之惧/得中之失，限行遇星遇煞与止数，生克财官与三方援救，神煞加临（分本命/限上原有与今岁流年），顺逆迟速与未顺——再以「今岁流年」为用：按流年干支取流年天禄/禄元/禄马（如丙禄在巳）看是否落限、对照命度或加临大小限，列流年流星入限、冲钓、流煞、退行未顺，流年神煞（天雄、阳刃、地雌、飞廉、暗煞、流煞等）重加临何处并与原局叠并，应期以春夏秋冬或月份（原案以四时断流年，非逐月流月）；先限后年、吉凶合看、生克定性质、分寸审慎（条件式劝诫，不作确定性宿命断言，不把「止数」换算具体死期）。原断全文「洞微」「顶星」「顶度」「飞限」「阳九」「太岁」0 见，「小限」仅 1 见为「大小限」连称；李光浦新诠明言郑氏四十星案不用小限法，小限/飞限/阳九/交立春/上关下关/慢星快星/神煞随太岁变/真吊照法/六亲本命五行等均为后世古法或今人注家补充，不得回称郑氏原断或古籍。引原断标〔星案·郑氏 XX〕，引李光浦新诠/双鱼戏水/九紫注标〔注·注家·星案 XX〕。',
     '',
     '三、证据边界与底线（必须遵守）',
     '1. 引号内的引文、古籍名、细目编号、案号与篇名必须出自所附【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】明文；不得编造古籍、引文、细目、案号、篇名、页码、年份或人物。未附内容不得声称查阅。《看盘入手》34 篇全篇索引仅作检索定位，不得把索引要旨当作原文引用；核心库模式下不得虚构未节录内容，引号引文须取自所附原文节录；全库模式下引号引文须逐字取自所附原文全文；均标〔看盘入手·篇名〕。',
@@ -391,6 +394,10 @@
     return n;
   }
   function chatRounds() { return chatRoundsOf(S.chat); }
+  function currentDiscussRounds() {
+    if (S.review) return chatRoundsOf(S.review.chat || []);
+    return chatRounds();
+  }
   function currentData() {
     if (S.review) {
       var r = S.review;
@@ -711,6 +718,17 @@
             push(n.name); push(n.branch); push(n.posLimit); push(n.posLife);
             if (n.houseName) push(n.houseName);
             if (n.retro) { push('退行'); push('未顺'); }
+          });
+        }
+        if (lim.nowShenshaList && lim.nowShenshaList.length) {
+          push('流年神煞'); push('天雄'); push('阳刃'); push('羊刃'); push('地雌'); push('飞廉'); push('大杀');
+          push('神煞'); push('限路'); push('交送'); push('郑氏星案'); push('星案限运');
+          lim.nowShenshaList.forEach(function (n) {
+            push(n.name); push(n.branch);
+            if (n.houseName) push(n.houseName);
+            if (n.relLimit) push('大限' + n.relLimit);
+            if (n.relLife) push('命宫' + n.relLife);
+            if (n.natalSame) push('叠并');
           });
         }
         if (lim.xxBranch) {
@@ -1848,6 +1866,15 @@
                 return bits.join('，') + '）';
               }).join('、'));
             }
+            if (lim.nowShenshaList && lim.nowShenshaList.length) {
+              lines.push('- 流年神煞（引擎流年神煞表按流年干支、月支、月时列出；加临宫位及与命宫/大限填冲钓）：' + lim.nowShenshaList.map(function (n) {
+                var bits = [n.name + '（' + n.branch + (n.houseName ? '·' + n.houseName : '')];
+                if (n.relLimit) bits.push('与大限' + n.relLimit);
+                if (n.relLife) bits.push('与命宫' + n.relLife);
+                if (n.natalSame) bits.push('叠原局同名');
+                return bits.join('，') + '）';
+              }).join('、') + '；原案神煞重加临何处（案16 天雄在限、阳刃地雌在未；案35 天雄在限、阳刃亦同；案32 羊刃在命、天雄在限、飞廉加限加身），只据表列，不作表外增补');
+            }
           }
         }
         if (lim && lim.xxBranch) {
@@ -2207,6 +2234,9 @@
     S.basePrompt = '';
     S.archiveId = '';
     S.review = null;
+    S.reviewBaseId = '';
+    S.reviewBasePrompt = '';
+    S.dReviewId = '';
     var ans = $('aiAnswer'), think = $('aiThink'), thinkTxt = $('aiThinkText'), meta = $('aiResultMeta');
     if (ans) { ans.innerHTML = ''; ans.className = 'ai-answer'; }
     if (think) think.hidden = true;
@@ -2293,8 +2323,8 @@
     if (d.reviewing) {
       b.hidden = false;
       var rounds = chatRoundsOf(d.chat);
-      b.textContent = '复盘模式（只读）：展示 ' + fmtTime(d.ts) + ' 存盘的案例断课与 ' + rounds +
-        ' 轮研讨记录；点击「返回当前断课」退出复盘。';
+      b.textContent = '复盘模式：展示 ' + fmtTime(d.ts) + ' 存盘的案例断课与 ' + rounds +
+        ' 轮研讨记录；可在下方直接继续与 AI 对话，新增对话会保存回本案例；点击「返回当前断课」退出复盘。';
     } else {
       b.hidden = true;
       b.textContent = '';
@@ -2734,7 +2764,128 @@
   }
 
   // ---------- discussion ----------
-  function ensureDiscussBase(reqId) {
+  function makeArchiveSnapshot(data, charts, kanpanMode) {
+    if (!data && !charts) return null;
+    var trop = (charts && charts.tropical) || null;
+    var sid = (charts && charts.sidereal) || null;
+    if (trop && sid && trop === sid) sid = null;
+    var snap = { kanpanMode: normalizeKanpanMode(kanpanMode) };
+    if (trop) snap.tropical = trop;
+    if (sid) snap.sidereal = sid;
+    if (data) {
+      if (trop && data === trop) snap.dataMode = 'tropical';
+      else if (sid && data === sid) snap.dataMode = 'sidereal';
+      else snap.data = data;
+    }
+    if (!snap.data && !snap.tropical && !snap.sidereal) return null;
+    return snap;
+  }
+  function contextFromSnapshot(snap) {
+    if (!snap || typeof snap !== 'object') return null;
+    var trop = snap.tropical || null;
+    var sid = snap.sidereal || null;
+    var charts = null;
+    if (trop || sid) {
+      charts = {};
+      if (trop) charts.tropical = trop;
+      if (sid) charts.sidereal = sid;
+    }
+    var data = snap.data || null;
+    if (!data) {
+      if (snap.dataMode === 'sidereal' && sid) data = sid;
+      else if (snap.dataMode === 'tropical' && trop) data = trop;
+      else data = trop || sid || null;
+    }
+    if (!data && charts) data = charts.tropical || charts.sidereal;
+    if (!data && !charts) return null;
+    return { data: data, charts: charts, kanpanMode: normalizeKanpanMode(snap.kanpanMode) };
+  }
+  function reviewChartContext(rec) {
+    if (rec && rec.snapshot && typeof rec.snapshot === 'object') {
+      var ctx = contextFromSnapshot(rec.snapshot);
+      if (ctx) return ctx;
+    }
+    if (rec && rec.sig && S.sig && rec.sig === S.sig && (S.data || S.charts)) {
+      return {
+        data: S.data,
+        charts: S.charts,
+        kanpanMode: normalizeKanpanMode(S.kbKanpanMode || (S.config && S.config.kanpanMode)),
+        fromLive: true
+      };
+    }
+    return null;
+  }
+  function buildLegacyReviewBase(rec) {
+    var lines = [
+      '【存盘案例复盘（旧存档）】',
+      '本案例来自旧版存盘，未随档保存生成断课时的完整盘面原始数据、离线占断与知识库节录。以下仅提供存盘时记录的盘面概要与所问；已给断课正文随后以 assistant 消息提供。本节说明优先于系统说明中关于「所附盘面与知识库资料」的假定。',
+      '盘面标题：' + (rec.title || '未命名案例'),
+      '盘面概要：' + (rec.chartBrief || '（未保存）'),
+      '用户所问：' + (rec.question || '（未限定）'),
+      '',
+      '研讨边界（必须遵守）：',
+      '1. 可依据已给断课正文中的盘面事实、结论与推理继续解释、梳理与延伸，并沿用其口径。',
+      '2. 本条消息未附详细盘面原始数据、离线占断与知识库节录，不存在可引用的所附原文；若追问需要这些资料，须明确说明「该旧存盘未保存相应原始资料」，不得编造盘面数据、星度、引文、古籍、案号、篇名或出处。',
+      '3. 不得新增引号引文与出处标注；可作一般传统星命原理层面的审慎说明，并标明为推演或常识性说明，不得冒充原断或古籍原文。',
+      '4. 流年缺项不得编造；不作确定性宿命断言，不推算具体死期，不作医疗诊断、法律意见或投资建议。',
+      '5. 保持审慎措辞与史料分层（郑氏原断、今人注释本、《看盘入手》今人文章汇编与今人研习文章均不得混同）。'
+    ];
+    return lines.join('\n');
+  }
+  function buildReviewPromptFromContext(rec, ctx) {
+    var keys = ['data', 'charts', 'analysis', 'question', 'kbKanpanMode',
+      'kbItems', 'kbText', 'kbChars', 'kbDocs', 'kbDocText', 'kbDocChars',
+      'kbStarText', 'kbStarChars', 'kbStarCount', 'kbNoteDocs', 'kbNoteText', 'kbNoteChars',
+      'kbKanpanDocs', 'kbKanpanText', 'kbKanpanChars', 'kbKanpanTopics', 'kbExtraDocs', 'kbExtraChars'];
+    var saved = {};
+    keys.forEach(function (k) { saved[k] = S[k]; });
+    if (!S.config) S.config = loadConfig();
+    var oldCfgMode = S.config.kanpanMode;
+    var mode = normalizeKanpanMode(ctx.kanpanMode);
+    try {
+      S.data = ctx.data || null;
+      S.charts = ctx.charts || null;
+      S.question = rec.question || '';
+      S.config.kanpanMode = mode;
+      S.kbKanpanMode = mode;
+      var a = window.MoiraInterpret ? window.MoiraInterpret.analyze(S.data, S.charts) : null;
+      if (!a || !a.aspects) return buildLegacyReviewBase(rec);
+      S.analysis = a;
+      buildKbSelection(a);
+      var prompt = buildUserPrompt();
+      if (ctx.fromLive && !rec.snapshot) {
+        var snap = makeArchiveSnapshot(ctx.data, ctx.charts, S.kbKanpanMode);
+        if (snap) rec.snapshot = snap;
+      }
+      return prompt;
+    } catch (e) {
+      return buildLegacyReviewBase(rec);
+    } finally {
+      keys.forEach(function (k) { S[k] = saved[k]; });
+      if (S.config) S.config.kanpanMode = oldCfgMode;
+      renderKbCard();
+    }
+  }
+  function ensureReviewBase(reqId, rec) {
+    if (S.reviewBaseId === rec.id && S.reviewBasePrompt) return Promise.resolve(S.reviewBasePrompt);
+    var ctx = reviewChartContext(rec);
+    if (!ctx) {
+      var legacy = buildLegacyReviewBase(rec);
+      S.reviewBaseId = rec.id;
+      S.reviewBasePrompt = legacy;
+      return Promise.resolve(legacy);
+    }
+    return ensureKB().then(function () {
+      if (!S.running || S.reqId !== reqId) throw new Error('已取消');
+      S.kbReady = true;
+      var prompt = buildReviewPromptFromContext(rec, ctx);
+      S.reviewBaseId = rec.id;
+      S.reviewBasePrompt = prompt;
+      return prompt;
+    });
+  }
+  function ensureDiscussBase(reqId, reviewRec) {
+    if (reviewRec) return ensureReviewBase(reqId, reviewRec);
     if (S.basePrompt) return Promise.resolve(S.basePrompt);
     return ensureKB().then(function () {
       if (!S.running || S.reqId !== reqId) throw new Error('已取消');
@@ -2747,13 +2898,13 @@
       return S.basePrompt;
     });
   }
-  function buildDiscussMessages(q, basePrompt) {
+  function buildDiscussMessages(q, basePrompt, answer, chat) {
     var msgs = [
       { role: 'system', content: DISCUSS_SYSTEM_PROMPT },
       { role: 'user', content: basePrompt || S.basePrompt || '' },
-      { role: 'assistant', content: S.answer || '' }
+      { role: 'assistant', content: answer || '' }
     ];
-    (S.chat || []).forEach(function (m) {
+    (chat || []).forEach(function (m) {
       if (!m) return;
       if (m.role === 'user' || m.role === 'assistant') {
         msgs.push({ role: m.role, content: String(m.content || '') });
@@ -2768,10 +2919,15 @@
   }
   function startDiscuss() {
     ensureBound();
-    if (S.review) { setStatus('', '复盘模式为只读，请先返回当前断课再研讨。'); return; }
     if (S.running) { setStatus('busy', 'AI 正在响应，请稍候或先点击「停止」。'); return; }
-    if (!S.answer || !S.answer.trim()) { setStatus('err', '请先生成 AI 断课，再进行研讨。'); return; }
-    if (chatRounds() >= MAX_DISCUSS_ROUNDS) {
+    var reviewRec = S.review || null;
+    var answer = reviewRec ? (reviewRec.answer || '') : (S.answer || '');
+    var chat = reviewRec ? (Array.isArray(reviewRec.chat) ? reviewRec.chat.slice() : []) : (S.chat || []).slice();
+    if (!answer.trim()) {
+      setStatus('err', reviewRec ? '该存盘案例缺少断课正文，无法继续研讨。' : '请先生成 AI 断课，再进行研讨。');
+      return;
+    }
+    if (chatRoundsOf(chat) >= MAX_DISCUSS_ROUNDS) {
       setStatus('err', '研讨已达 ' + MAX_DISCUSS_ROUNDS + ' 轮上限；可存盘复盘或重新生成断课。');
       return;
     }
@@ -2788,6 +2944,7 @@
     S.model = normalizeModel(cfg.model);
     S.endpoint = endpoint;
     S.mode = 'discuss';
+    S.dReviewId = reviewRec ? reviewRec.id : '';
     S.dQuestion = q;
     S.dAnswer = '';
     S.dReasoning = '';
@@ -2800,12 +2957,12 @@
     setRunningUi(true);
     renderDiscussView();
     renderDiscussStreaming();
-    setStatus('busy', '正在准备研讨上下文…');
-    ensureDiscussBase(reqId).then(function (basePrompt) {
+    setStatus('busy', reviewRec ? '正在准备复盘存档的研讨上下文…' : '正在准备研讨上下文…');
+    ensureDiscussBase(reqId, reviewRec).then(function (basePrompt) {
       if (!S.running || S.reqId !== reqId) return;
       var bodyObj = {
         model: AI_MODEL,
-        messages: buildDiscussMessages(q, basePrompt),
+        messages: buildDiscussMessages(q, basePrompt, answer, chat),
         stream: true,
         max_tokens: AI_MAX_TOKENS,
         thinking: { type: 'enabled' },
@@ -2858,7 +3015,7 @@
   }
   function buildDiscussListHtml(chat, pending) {
     if (!chat.length && !pending) {
-      return '<div class="empty-note">尚无研讨。可在下方输入追问（最多 ' + MAX_DISCUSS_ROUNDS + ' 轮），AI 会沿用当前盘面、知识库与已给断课。</div>';
+      return '<div class="empty-note">尚无研讨。可在下方输入追问（最多 ' + MAX_DISCUSS_ROUNDS + ' 轮），AI 会沿用当前断课、盘面与知识库。</div>';
     }
     var html = '';
     chat.forEach(function (m) { html += chatBubbleHtml(m, false); });
@@ -2883,19 +3040,23 @@
     var hint = $('aiDiscussHint');
     var chat = reviewing ? d.chat : (S.chat || []);
     var rounds = chatRoundsOf(chat);
-    var liveHasAnswer = !reviewing && !!(S.answer || '').trim();
-    var pending = !reviewing && S.running && S.mode === 'discuss';
-    var show = reviewing ? (chat.length > 0) : (liveHasAnswer || chat.length > 0 || pending);
+    var hasAnswer = !!(d.answer || '').trim();
+    var pending = S.running && S.mode === 'discuss';
+    var show = hasAnswer || chat.length > 0 || pending;
     card.hidden = !show;
     if (!show) return;
     if (badge) {
-      badge.textContent = reviewing ? ('复盘 · ' + rounds + ' 轮') : ('研讨 ' + rounds + '/' + MAX_DISCUSS_ROUNDS + ' 轮');
-      badge.className = 'ai-badge' + (!reviewing && rounds >= MAX_DISCUSS_ROUNDS ? ' warn' : '');
+      badge.textContent = reviewing
+        ? ('复盘 · ' + rounds + '/' + MAX_DISCUSS_ROUNDS + ' 轮')
+        : ('研讨 ' + rounds + '/' + MAX_DISCUSS_ROUNDS + ' 轮');
+      badge.className = 'ai-badge' + (rounds >= MAX_DISCUSS_ROUNDS ? ' warn' : '');
     }
     if (note) {
       if (reviewing) {
-        note.textContent = '复盘模式：以下为存档中的断课研讨记录（只读，共 ' + rounds + ' 轮）。';
-      } else if (liveHasAnswer) {
+        note.textContent = '复盘模式：以下为存档中的断课研讨记录（共 ' + rounds +
+          ' 轮）；可直接继续追问，AI 会沿用该存档的盘面、知识库与已给断课，新增对话会自动保存回本案例。';
+        renderReviewBanner(d);
+      } else if (hasAnswer) {
         note.textContent = '可就本次断课继续追问，AI 会沿用当前盘面、知识库与已给断课；最多 ' +
           MAX_DISCUSS_ROUNDS + ' 轮，当前已用 ' + rounds + ' 轮。';
       } else {
@@ -2903,19 +3064,17 @@
       }
     }
     if (list) list.innerHTML = buildDiscussListHtml(chat, pending);
-    if (compose) compose.hidden = reviewing;
-    if (input) {
-      input.disabled = reviewing || S.running || rounds >= MAX_DISCUSS_ROUNDS || !liveHasAnswer;
-      if (reviewing) input.value = '';
-    }
-    if (send) send.disabled = reviewing || S.running || rounds >= MAX_DISCUSS_ROUNDS || !liveHasAnswer;
+    if (compose) compose.hidden = !hasAnswer;
+    if (input) input.disabled = S.running || rounds >= MAX_DISCUSS_ROUNDS || !hasAnswer;
+    if (send) send.disabled = S.running || rounds >= MAX_DISCUSS_ROUNDS || !hasAnswer;
     if (stopBtn) {
       stopBtn.hidden = !pending;
       stopBtn.disabled = !pending;
     }
     if (hint) {
-      if (reviewing) hint.textContent = '';
-      else if (rounds >= MAX_DISCUSS_ROUNDS) hint.textContent = '已达 ' + MAX_DISCUSS_ROUNDS + ' 轮上限；可存盘复盘或重新生成断课';
+      if (rounds >= MAX_DISCUSS_ROUNDS) hint.textContent = reviewing
+        ? ('已达 ' + MAX_DISCUSS_ROUNDS + ' 轮上限')
+        : ('已达 ' + MAX_DISCUSS_ROUNDS + ' 轮上限；可存盘复盘或重新生成断课');
       else if (pending) hint.textContent = 'AI 正在研讨，可点击「停止」中断';
       else if (S.running) hint.textContent = 'AI 正在生成断课，请稍候';
       else hint.textContent = '剩余 ' + (MAX_DISCUSS_ROUNDS - rounds) + ' 轮 · Ctrl+Enter 发送';
@@ -2956,6 +3115,61 @@
     setStatus('busy', 'DeepSeek 正在研讨…已生成 ' + S.dAnswer.length + ' 字（' + elapsed + ' 秒）' +
       (S.dReasoning ? '，思考 ' + S.dReasoning.length + ' 字' : ''));
   }
+  function archiveById(id) {
+    if (!id) return null;
+    if (!S.archives) S.archives = loadArchives();
+    for (var i = 0; i < S.archives.length; i++) {
+      if (S.archives[i] && S.archives[i].id === id) return S.archives[i];
+    }
+    if (S.review && S.review.id === id) return S.review;
+    return null;
+  }
+  function persistReviewArchive(rec) {
+    if (!S.archives) S.archives = loadArchives();
+    var found = false;
+    for (var i = 0; i < S.archives.length; i++) {
+      if (S.archives[i] && S.archives[i].id === rec.id) { S.archives[i] = rec; found = true; break; }
+    }
+    if (!found) S.archives = [rec].concat(S.archives).slice(0, ARCHIVE_MAX);
+    var ok = writeArchives(S.archives);
+    var pruned = 0;
+    while (!ok && S.archives.length > 1) {
+      var idx = -1;
+      for (var j = S.archives.length - 1; j >= 0; j--) {
+        if (S.archives[j] && S.archives[j].id !== rec.id) { idx = j; break; }
+      }
+      if (idx < 0) break;
+      S.archives.splice(idx, 1);
+      pruned++;
+      ok = writeArchives(S.archives);
+    }
+    return { ok: ok, pruned: pruned };
+  }
+  function commitDiscussMessages(q, am) {
+    var userMsg = { role: 'user', content: q, ts: S.startedAt || Date.now() };
+    if (S.dReviewId) {
+      var rec = archiveById(S.dReviewId);
+      if (rec) {
+        var chat = Array.isArray(rec.chat) ? rec.chat.slice() : [];
+        chat.push(userMsg, am);
+        var stored = sanitizeChatForStore(chat);
+        rec.chat = stored;
+        rec.rounds = chatRoundsOf(stored);
+        rec.updatedTs = Date.now();
+        var res = persistReviewArchive(rec);
+        if (S.archiveId === rec.id && S.answer && S.answer === rec.answer) {
+          S.chat.push(userMsg, am);
+          saveLast();
+        }
+        renderArchives();
+        return { review: true, saved: res.ok, pruned: res.pruned };
+      }
+      return { review: true, saved: false, missing: true };
+    }
+    S.chat.push(userMsg, am);
+    saveLast();
+    return { review: false, saved: true };
+  }
   function finishDiscuss(reason) {
     if (!S.running) return;
     S.running = false;
@@ -2971,6 +3185,7 @@
     var reas = S.dReasoning || '';
     S.dQuestion = ''; S.dAnswer = ''; S.dReasoning = ''; S.mode = '';
     var committed = false;
+    var commitInfo = null;
     if (ans.trim()) {
       var meta = (S.model || '') + ' · 思考 ' + AI_EFFORT + ' · ' + secs + ' 秒 · ' + ans.length + ' 字' +
         (S.finishReason === 'cancelled' ? ' · 已停止' : '') +
@@ -2979,25 +3194,34 @@
       if (reas) am.reasoning = reas;
       if (S.finishReason === 'cancelled') am.cancelled = true;
       if (S.finishReason === 'length') am.truncated = true;
-      S.chat.push({ role: 'user', content: q, ts: S.startedAt || Date.now() });
-      S.chat.push(am);
+      commitInfo = commitDiscussMessages(q, am);
       committed = true;
     } else if (q) {
       restoreDiscussDraft(q);
     }
+    S.dReviewId = '';
     setRunningUi(false);
     renderDiscussView();
     updateResultButtons();
-    if (committed) saveLast();
+    var savedNote = '';
+    if (commitInfo && commitInfo.review) {
+      if (commitInfo.saved) {
+        savedNote = ' · 已保存回存盘案例';
+        if (commitInfo.pruned) savedNote += '（存储空间不足，已移除最早 ' + commitInfo.pruned + ' 条旧存盘）';
+      } else {
+        setStatus('err', '研讨已生成，但保存回存盘失败：本机存储空间不足，请删除旧存盘后重试。');
+        return;
+      }
+    }
     if (S.finishReason === 'cancelled') {
-      setStatus('', committed ? ('已停止研讨，保留已生成 ' + ans.length + ' 字。') : '已停止研讨。');
+      setStatus('', committed ? ('已停止研讨，保留已生成 ' + ans.length + ' 字' + savedNote + '。') : '已停止研讨。');
     } else if (!committed) {
       setStatus('err', '模型未返回研讨正文，请重试。');
     } else if (S.finishReason === 'length') {
-      setStatus('ok', '研讨回复达到 max_tokens 上限（可能未完）· 第 ' + chatRounds() + '/' + MAX_DISCUSS_ROUNDS + ' 轮');
+      setStatus('ok', '研讨回复达到 max_tokens 上限（可能未完）· 第 ' + currentDiscussRounds() + '/' + MAX_DISCUSS_ROUNDS + ' 轮' + savedNote);
     } else {
-      setStatus('ok', '研讨完成（第 ' + chatRounds() + '/' + MAX_DISCUSS_ROUNDS + ' 轮）· ' +
-        (S.model || '') + ' · ' + secs + ' 秒 · ' + ans.length + ' 字');
+      setStatus('ok', '研讨完成（第 ' + currentDiscussRounds() + '/' + MAX_DISCUSS_ROUNDS + ' 轮）· ' +
+        (S.model || '') + ' · ' + secs + ' 秒 · ' + ans.length + ' 字' + savedNote);
     }
   }
   function discussError(message) {
@@ -3014,20 +3238,25 @@
     var msg = friendlyError(message);
     S.dQuestion = ''; S.dAnswer = ''; S.dReasoning = ''; S.mode = '';
     var committed = false;
+    var commitInfo = null;
     if (ans.trim()) {
       var am = { role: 'assistant', content: ans, ts: Date.now(), meta: (S.model || '') + ' · 研讨中断', error: msg };
       if (reas) am.reasoning = reas;
-      S.chat.push({ role: 'user', content: q, ts: S.startedAt || Date.now() });
-      S.chat.push(am);
+      commitInfo = commitDiscussMessages(q, am);
       committed = true;
     } else if (q) {
       restoreDiscussDraft(q);
     }
+    S.dReviewId = '';
     setRunningUi(false);
     renderDiscussView();
     updateResultButtons();
-    if (committed) saveLast();
-    setStatus('err', msg);
+    if (committed && commitInfo && commitInfo.review && !commitInfo.saved) {
+      setStatus('err', msg + '；且保存回存盘失败：本机存储空间不足。');
+      return;
+    }
+    var suffix = committed && commitInfo && commitInfo.review ? '（已保存回存盘案例）' : '';
+    setStatus('err', msg + suffix);
   }
 
   // ---------- archives ----------
@@ -3058,7 +3287,7 @@
     return { title: title, brief: brief.join(' · ') };
   }
   function saveArchive() {
-    if (S.review) { setStatus('', '复盘模式为只读。'); return; }
+    if (S.review) { setStatus('', '复盘模式中新增研讨会自动保存回该案例；如需另存当前断课，请先「返回当前断课」。'); return; }
     if (!S.answer || !S.answer.trim()) { setStatus('err', '暂无断课内容可存盘。'); return; }
     if (!S.archives) S.archives = loadArchives();
     var now = Date.now();
@@ -3072,9 +3301,11 @@
     var old = idx >= 0 ? S.archives[idx] : null;
     var id = old ? old.id : makeId();
     var reason = S.reasoning || '';
+    var snap = makeArchiveSnapshot(S.data, S.charts, normalizeKanpanMode(S.kbKanpanMode || (S.config && S.config.kanpanMode)));
     var rec = {
       id: id,
       ts: now,
+      updatedTs: now,
       createdTs: old && old.createdTs ? old.createdTs : now,
       sig: S.sig || '',
       title: (S.data ? brief.title : (old ? old.title : brief.title)),
@@ -3087,6 +3318,8 @@
       chat: sanitizeChatForStore(S.chat),
       rounds: chatRounds()
     };
+    if (snap) rec.snapshot = snap;
+    else if (old && old.snapshot) rec.snapshot = old.snapshot;
     var rest = S.archives.filter(function (r) { return r && r.id !== id; });
     var next = [rec].concat(rest);
     var trimmed = 0;
@@ -3113,12 +3346,13 @@
     if (rec.chat.length) note.push('含研讨 ' + rec.rounds + ' 轮');
     if (trimmed) note.push('已移除最早 ' + trimmed + ' 条（最多保留 ' + ARCHIVE_MAX + ' 条）');
     if (autoPruned) note.push('存储空间不足，已移除最早 ' + autoPruned + ' 条旧存盘以腾出空间');
-    setStatus('ok', note.join('；') + '。可在下方「案例存盘与复盘」中复盘。');
+    setStatus('ok', note.join('；') + '。可在下方「案例存盘与复盘」中复盘，并可直接继续与 AI 研讨。');
   }
   function deleteArchive(id) {
     var target = null;
     (S.archives || []).forEach(function (r) { if (r && r.id === id) target = r; });
     if (!target) return;
+    if (S.review && S.review.id === id && S.running && S.mode === 'discuss') startStop();
     var next = (S.archives || []).filter(function (r) { return r && r.id !== id; });
     if (!writeArchives(next)) {
       setStatus('err', '删除失败：无法写入本机存储。');
@@ -3131,6 +3365,8 @@
     var wasReviewing = !!(S.review && S.review.id === id);
     if (wasReviewing) {
       S.review = null;
+      S.reviewBaseId = '';
+      S.reviewBasePrompt = '';
       renderFinal();
       setStatus('', '已删除复盘中的存盘记录，已返回当前断课。');
     } else {
@@ -3146,6 +3382,10 @@
     if (!rec) { setStatus('err', '未找到该存盘记录。'); return; }
     if (S.running) startStop();
     S.review = rec;
+    if (S.reviewBaseId !== rec.id) {
+      S.reviewBaseId = '';
+      S.reviewBasePrompt = '';
+    }
     ensureResultCardVisible(true);
     renderFinal();
     updateResultButtons();
@@ -3154,10 +3394,13 @@
     if (card && card.scrollIntoView) {
       try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { card.scrollIntoView(); }
     }
-    setStatus('', '正在复盘「' + (rec.title || '未命名案例') + '」（只读）；点击「返回当前断课」退出。');
+    setStatus('', '正在复盘「' + (rec.title || '未命名案例') + '」（可在下方直接继续与 AI 研讨，新增对话会保存回本案例）；点击「返回当前断课」退出。');
   }
   function exitReview() {
+    if (S.running && S.mode === 'discuss') startStop();
     S.review = null;
+    S.reviewBaseId = '';
+    S.reviewBasePrompt = '';
     renderFinal();
     renderArchives();
     setStatus('', S.answer ? '已返回当前断课。' : '已退出复盘；当前没有实时断课结果。');
@@ -3168,7 +3411,7 @@
     var arr = S.archives || [];
     if (badge) badge.textContent = arr.length + '/' + ARCHIVE_MAX;
     if (!arr.length) {
-      list.innerHTML = '<div class="empty-note">尚无存盘案例。生成断课（可附研讨）后点击结果区「存盘」，即可在此复盘。</div>';
+      list.innerHTML = '<div class="empty-note">尚无存盘案例。生成断课（可附研讨）后点击结果区「存盘」，即可在此复盘并继续与 AI 研讨。</div>';
       return;
     }
     var html = '';
@@ -3178,6 +3421,7 @@
       var isCur = !!(S.archiveId && S.archiveId === rec.id);
       var isRev = !!(S.review && S.review.id === rec.id);
       var delConfirm = pendingDelId === rec.id;
+      var upd = rec.updatedTs && rec.updatedTs > (rec.ts || 0) ? '（更新 ' + esc(fmtTime(rec.updatedTs)) + '）' : '';
       html += '<div class="ai-archive-item' + (isRev ? ' reviewing' : '') + '" data-id="' + esc(rec.id) + '">' +
         '<div class="ai-archive-main">' +
           '<div class="ai-archive-title">' + esc(rec.title || '未命名案例') +
@@ -3185,7 +3429,7 @@
             (isRev ? '<em class="ai-archive-cur">复盘中</em>' : '') + '</div>' +
           (rec.chartBrief ? '<div class="ai-archive-brief">' + esc(rec.chartBrief) + '</div>' : '') +
           '<div class="ai-archive-q">' + (rec.question ? '所问：' + esc(rec.question) : '所问：未限定') + '</div>' +
-          '<div class="ai-archive-meta">存盘 ' + esc(fmtTime(rec.ts)) + ' · 研讨 ' + rounds + ' 轮 · 断课 ' +
+          '<div class="ai-archive-meta">存盘 ' + esc(fmtTime(rec.ts)) + upd + ' · 研讨 ' + rounds + ' 轮 · 断课 ' +
             String(rec.answer || '').length + ' 字' + (rec.model ? ' · ' + esc(rec.model) : '') + '</div>' +
         '</div>' +
         '<div class="ai-archive-acts">' +

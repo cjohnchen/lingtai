@@ -342,6 +342,7 @@
         raw: h, index: h.index, name: h.name, branch: h.branch, element: h.element,
         lon: h.lon, ruler: h.ruler || h.element || '', desc: h.desc || '',
         purity: h.purity || '', stage: h.stage || '', shensha: h.shensha || [],
+        nowShensha: h.nowShensha || [],
         planets: h.planets || [], state: st, strength: strength
       };
       houseList.push(w);
@@ -405,6 +406,14 @@
     }
     var wenXing = WEN_XING[yearGan] || '';
     var kuiXing = KUI_XING[yearGan] || '';
+    var nowShenshaByBranch = {};
+    (data.houses || []).forEach(function (h) {
+      if (h.nowShensha && h.nowShensha.length) nowShenshaByBranch[h.branch] = h.nowShensha.slice();
+    });
+    var nowShenshaRaw = data.nowShensha || {};
+    Object.keys(nowShenshaRaw).forEach(function (br) {
+      if (nowShenshaRaw[br] && nowShenshaRaw[br].length) nowShenshaByBranch[br] = nowShenshaRaw[br].slice();
+    });
     var nowPlanets = (data.nowPlanets || []).map(function (p) {
       var h = housesByIndex[p.houseIndex] || housesByBranch[p.branch] || null;
       var x = parseXiuSeg(p.xiu);
@@ -421,6 +430,7 @@
       branches: data.branches || [], xiuList: data.xiu || [],
       patterns: data.patterns || {}, auxPoints: data.auxPoints || [],
       nowPlanets: nowPlanets, hasNow: !!data.hasNow,
+      nowShenshaByBranch: nowShenshaByBranch,
       houseList: houseList, housesByName: housesByName, housesByBranch: housesByBranch, housesByIndex: housesByIndex,
       planetList: planetList, planetsByName: planetsByName,
       solidBranches: solidBranches, weakBranches: weakBranches,
@@ -1054,6 +1064,30 @@
     var luRelLife = relFillChongDiao(ctx.lifeBranch, luBranch);
     var luInLimit = luRelLimit === '填';
     var luInLife = luRelLife === '填';
+    var NS_BRANCH_ORDER = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+    var nowShenshaByBranch = {};
+    var nsSrc = data.nowShensha || ctx.nowShenshaByBranch || {};
+    NS_BRANCH_ORDER.forEach(function (br) {
+      var arr = (nsSrc[br] && nsSrc[br].length) ? nsSrc[br].slice() : [];
+      if (!arr.length) {
+        var hx = ctx.housesByBranch && ctx.housesByBranch[br];
+        if (hx && hx.nowShensha && hx.nowShensha.length) arr = hx.nowShensha.slice();
+      }
+      nowShenshaByBranch[br] = arr;
+    });
+    var nowShenshaList = [];
+    NS_BRANCH_ORDER.forEach(function (br) {
+      var nh = ctx.housesByBranch ? ctx.housesByBranch[br] : null;
+      (nowShenshaByBranch[br] || []).forEach(function (name) {
+        nowShenshaList.push({
+          name: name, branch: br,
+          houseName: nh ? nh.name : '',
+          relLimit: relFillChongDiao(cur && cur.branch, br),
+          relLife: relFillChongDiao(ctx.lifeBranch, br),
+          natalSame: !!(nh && (nh.shensha || []).indexOf(name) >= 0)
+        });
+      });
+    });
     var nowStarObjs = [];
     nowRaw.forEach(function (p) {
       var pb = p.branch || (p.house && p.house.branch) || '';
@@ -1110,6 +1144,8 @@
       nowGan: nowGan, nowMonthBranch: nowMonthBranch, nowSeason: nowSeason,
       luBranch: luBranch, luRelLimit: luRelLimit, luRelLife: luRelLife,
       luInLimit: luInLimit, luInLife: luInLife,
+      nowShenshaByBranch: nowShenshaByBranch,
+      nowShenshaList: nowShenshaList,
       nowStarObjs: nowStarObjs
     };
   }
@@ -2955,6 +2991,54 @@
       noneHtml + '<div class="itp-rules">' + rulesHtml + '</div>' + gapsHtml +
       '</section>';
   }
+  var NS_ORDER = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+  var NS_FOCUS = [
+    { key: '天雄', label: '天雄' },
+    { key: '阳刃', label: '阳刃（羊刃）' },
+    { key: '地雌', label: '地雌' },
+    { key: '大杀', label: '大杀（飞廉同组）' }
+  ];
+  function nsNameLabel(name) {
+    if (name === '阳刃') return '阳刃（羊刃）';
+    if (name === '大杀') return '大杀（飞廉同组）';
+    return name;
+  }
+  function nsRelBits(n) {
+    var bits = [];
+    if (n.relLimit) bits.push('与大限' + n.relLimit);
+    if (n.relLife) bits.push('与命宫' + n.relLife);
+    if (n.natalSame) bits.push('叠原局同名');
+    return bits;
+  }
+  function nsEntryText(n) {
+    var bits = nsRelBits(n);
+    return nsNameLabel(n.name) + '在' + n.branch + (n.houseName ? '·' + n.houseName : '') +
+      (bits.length ? '（' + bits.join('，') + '）' : '');
+  }
+  function nsByBranchText(L) {
+    var arr = (L && L.nowShenshaList) || [];
+    if (!arr.length) return '';
+    var map = {};
+    arr.forEach(function (n) { (map[n.branch] = map[n.branch] || []).push(n); });
+    return NS_ORDER.filter(function (br) { return map[br] && map[br].length; }).map(function (br) {
+      var hname = map[br][0].houseName;
+      return br + (hname ? '·' + hname : '') + '：' + map[br].map(function (n) { return n.name; }).join('、');
+    }).join('；');
+  }
+  function nsFocusText(L) {
+    var arr = (L && L.nowShenshaList) || [];
+    return NS_FOCUS.map(function (k) {
+      var hits = arr.filter(function (n) { return n.name === k.key; });
+      if (!hits.length) return k.label + '表未见';
+      return k.label + '在' + hits.map(function (n) {
+        return n.branch + (n.houseName ? '·' + n.houseName : '') + (nsRelBits(n).length ? '（' + nsRelBits(n).join('，') + '）' : '');
+      }).join('、');
+    }).join('；');
+  }
+  function nsRelList(L) {
+    var arr = (L && L.nowShenshaList) || [];
+    return arr.filter(function (n) { return n.relLimit || n.relLife || n.natalSame; });
+  }
   function limitFactsFor(L) {
     var facts = [];
     if (!L) return [{ k: '当前行限', v: '资料未载' }];
@@ -3002,6 +3086,20 @@
         v: (L.nowPillars || []).join(' ') + '（流年 ' + L.nowPillar + '，年干 ' + (L.nowGan || '—') +
           '；流年月支 ' + (L.nowMonthBranch || '—') + (L.nowSeason ? '·' + L.nowSeason + '令' : '') + '）'
       });
+    }
+    if (L.nowShenshaList && L.nowShenshaList.length) {
+      var nsFactsRel = nsRelList(L);
+      facts.push({
+        k: '流年神煞（按支，引擎流年神煞表）',
+        v: nsByBranchText(L) + '（流年' + (L.nowPillar || '—') + '干支、月支、月时神煞表所载）'
+      });
+      facts.push({
+        k: '流年神煞加临命限与原局叠并',
+        v: '重点：' + nsFocusText(L) +
+          '；与大限/命宫成填冲钓或与原局同名叠并：' + (nsFactsRel.map(nsEntryText).join('、') || '无')
+      });
+    } else if (L.hasNow) {
+      facts.push({ k: '流年神煞（按支，引擎流年神煞表）', v: '本盘未取得流年神煞表' });
     }
     if (L.luBranch) {
       facts.push({
@@ -3328,12 +3426,24 @@
       });
     }
     if (L.hasNow) {
+      var nsRuleBy = nsByBranchText(L);
+      var nsRuleRel = nsRelList(L);
       rules.push({
         kind: 'derived', status: 'derived',
         title: '流年神煞叠加与季节月令（郑氏星案取用）',
-        detail: '原案流年神煞重「加临何处」（在命、在限、对照）并与原局神煞叠并看轻重（如案16「今岁天雄在限，阳刃地雌在未」、案35「天雄在限，阳刃亦同」、案32「羊刃在命，天雄在限……六月飞廉加限七月加身」）；应期以春夏秋冬或月份断（如案01「秋末冬初，谨之则吉。来岁春夏之间，亦然」）。双鱼戏水注谓「此处流年郑氏未以流月断之，而直接以四时断之」属今人注家语，非原断。本盘流年季节为' + (L.nowSeason || '—') + '令（流年月支 ' + (L.nowMonthBranch || '—') + '）；流年神煞须查神煞表/外盘，引擎未列者不臆补。',
+        detail: '原案流年神煞重「加临何处」（在命、在限、对照）并与原局神煞叠并看轻重（如案16「今岁天雄在限，阳刃地雌在未」、案35「天雄在限，阳刃亦同」、案32「羊刃在命，天雄在限……六月飞廉加限七月加身」）；应期以春夏秋冬或月份断（如案01「秋末冬初，谨之则吉。来岁春夏之间，亦然」）。双鱼戏水注谓「此处流年郑氏未以流月断之，而直接以四时断之」属今人注家语，非原断。' +
+          (nsRuleBy
+            ? '本盘流年' + (L.nowPillar || '—') + '流年神煞（引擎按流年干支、月支、月时神煞表列出）：' + nsRuleBy +
+              '。重点：' + nsFocusText(L) +
+              '；与大限宫' + (L.cur ? L.cur.branch : '—') + '成填冲钓、与命宫' + (L.lifeBranch || '—') +
+              '成填冲钓或与原局同名叠并者：' + (nsRuleRel.map(nsEntryText).join('、') || '无') + '。'
+            : '本盘未取得流年神煞表。') +
+          '本盘流年季节为' + (L.nowSeason || '—') + '令（流年月支 ' + (L.nowMonthBranch || '—') + '）。' +
+          '所列神煞出自引擎流年神煞表，仅依所在宫与限、命之填冲钓及原局叠并取用，不作表外增补。',
         quotes: [
           q('今岁天雄在限，阳刃地雌在未', '05-7', 'zheng-16'),
+          q('观之今岁流星，夏间则当有喜，奈天雄在限，阳刃亦同', '05-7', 'zheng-35'),
+          q('以流年观之，羊刃在命，天雄在限，又况罗孛守照，兼六月飞廉加限七月加身', '05-7', 'zheng-32'),
           q('秋末冬初，谨之则吉。来岁春夏之间，亦然', '05-7', 'zheng-01'),
           q('此处流年郑氏未以流月断之，而直接以四时断之', '05-7', 'zheng-04-notes', '双鱼戏水')
         ]
@@ -3603,6 +3713,7 @@
         (tags.length ? ' · ' + esc(tags.join(' · ')) : '') +
         ' · 守星 ' + esc((h.planets || []).join('、') || '无') +
         ' · 神煞 ' + esc((h.shensha || []).join('、') || '无') +
+        ' · 流年神煞 ' + esc((h.nowShensha || []).join('、') || '无') +
         (h.desc ? '<span class="itp-data-desc">' + esc(h.desc) + '</span>' : '') + '</div>';
     }).join('');
     var xiu = (raw.xiu || []).map(function (x) {
@@ -3644,7 +3755,8 @@
       kv('限起/限末/童限', '限起 ' + ((m.limitStart && m.limitStart.text) || '—') +
         ' · 限末 ' + ((m.limitEnd && m.limitEnd.text) || '—') +
         ' · 童限 ' + ((m.childLimit && m.childLimit.text) || '—')),
-      kv('实宫 / 虚宫', '实 ' + ((m.solidHouses || []).join('') || '—') + '；虚 ' + ((m.weakHouses || []).join('') || '—'))
+      kv('实宫 / 虚宫', '实 ' + ((m.solidHouses || []).join('') || '—') + '；虚 ' + ((m.weakHouses || []).join('') || '—')),
+      kv('流年神煞', L ? (nsByBranchText(L) || (raw.hasNow ? '无' : '未启用流年')) : '—')
     ].join('');
     return '<div class="itp-dual-chart" data-chart="' + c + '">' +
       '<div class="itp-chart-head">' + chartTagHtml(c) +
