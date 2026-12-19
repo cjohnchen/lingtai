@@ -295,6 +295,12 @@
     if (name === '月') return '水';
     return name || '';
   }
+  // 宿度五行：房虚昴星以日火为主、心危毕张以月水为主，故日度作火、月度作水
+  function xiuEffectiveElem(elem) {
+    if (elem === '日') return '火';
+    if (elem === '月') return '水';
+    return elem || '';
+  }
   function starXiu(ctx, name) {
     var s = getStar(ctx, name);
     return s ? parseXiuSeg(s.xiu) : null;
@@ -628,6 +634,11 @@
       }
     }
     var myElem = STAR_MOOD_ELEM[name] || starElement(name);
+    var degElem = xiuEffectiveElem(x.element);
+    var degSame = !!(myElem && degElem && myElem === degElem);
+    var degGen = !!(myElem && degElem && GEN[degElem] === myElem);
+    var degDrain = !!(myElem && degElem && GEN[myElem] === degElem);
+    var degControl = !!(myElem && degElem && KE[degElem] === myElem);
     var helpers = [], attackers = [];
     (ctx.planetList || []).forEach(function (o) {
       if (!o || o.name === name || !o.house || o.house.branch !== h.branch) return;
@@ -643,6 +654,13 @@
     var strongSignals = [], weakSignals = [];
     if (home) strongSignals.push('入垣（' + h.branch + '为本垣）');
     if (dian) strongSignals.push('升殿（躔' + fmtXiu(x) + '本度）');
+    else if (degSame) {
+      var qiNote = (name === '日' || x.element === '日') ? '，日火同气' : ((name === '月' || x.element === '月') ? '，月水同气' : '');
+      strongSignals.push('宿度同气（躔' + fmtXiu(x) + qiNote + '）');
+    }
+    if (degGen) strongSignals.push('得度（度生星，躔' + fmtXiu(x) + '）');
+    if (degDrain) weakSignals.push('泄气（星生度，躔' + fmtXiu(x) + '）');
+    if (degControl) weakSignals.push('受制（度克星，躔' + fmtXiu(x) + '）');
     if (mood === '旺') strongSignals.push('得时（旺）');
     else if (mood === '相') strongSignals.push('得时（相）');
     else if (mood === '休') weakSignals.push('失时（休）');
@@ -663,6 +681,10 @@
     var score = 0;
     if (home) score += 2;
     if (dian) score += 1;
+    else if (degSame) score += 1;
+    if (degGen) score += 1;
+    if (degDrain) score -= 1;
+    if (degControl) score -= 2;
     if (mood === '旺') score += 2;
     else if (mood === '相') score += 1;
     else if (mood === '休') score -= 1;
@@ -679,9 +701,10 @@
     var tendency = score >= 2 ? '偏强' : (score <= -2 ? '偏弱' : '强弱相兼');
     return {
       name: name, star: p, house: h, branch: h.branch, houseName: h.name,
-      xiu: p.xiu || '', xiuName: x.name, xiuElem: x.element || '',
+      xiu: p.xiu || '', xiuName: x.name, xiuElem: x.element || '', degElem: degElem,
       houseStrength: h.strength || '', houseState: h.state || '',
       empty: empty, emptyShensha: emptyShensha, home: home, dian: dian, seven: seven,
+      degSame: degSame, degGen: degGen, degDrain: degDrain, degControl: degControl,
       mood: mood, ji: ji, xiong: xiong, helpers: helpers, attackers: attackers,
       strongSignals: strongSignals, weakSignals: weakSignals,
       score: score, tendency: tendency
@@ -703,6 +726,10 @@
     var tags = [];
     if (pr.home) tags.push('入垣');
     if (pr.dian) tags.push('升殿');
+    else if (pr.degSame) tags.push('同气');
+    if (pr.degGen) tags.push('得度');
+    if (pr.degDrain) tags.push('泄气');
+    if (pr.degControl) tags.push('受制');
     if (pr.mood) tags.push(pr.mood);
     if (pr.houseStrength) tags.push(pr.houseStrength + '宫');
     if (pr.houseState === '实') tags.push('实');
@@ -1479,6 +1506,8 @@
         var damage = [];
         if (pr.empty) damage.push(pr.houseState === '虚' ? '落虚宫' : '见空亡');
         if (pr.attackers.length && !pr.helpers.length) damage.push('同宫受克无援（' + pr.attackers.join('、') + '）');
+        if (pr.degControl) damage.push('宿度受制（度克星）');
+        else if (pr.degDrain) damage.push('宿度泄气（星生度）');
         if (pr.mood === '囚' || pr.mood === '死') damage.push('失时（' + pr.mood + '）');
         var base = '命度主' + esc(ds.name) + '为用星，' + esc(strengthProfileText(pr)) + '。';
         if (!damage.length) {
@@ -1492,7 +1521,7 @@
         }
         return {
           status: (pr.empty || (pr.attackers.length && !pr.helpers.length)) ? 'match' : 'partial',
-          detail: base + '见' + esc(damage.join('、')) + '。原文以“用星为宫度之主而受损伤，则格破”为言；“受损伤”未细列标准，本页按落空、受克无援、失时等盘面信号核对，尚须合全盘。'
+          detail: base + '见' + esc(damage.join('、')) + '。原文以“用星为宫度之主而受损伤，则格破”为言；“受损伤”未细列标准，本页按落空、受克无援、宿度受制泄气、失时等盘面信号核对，尚须合全盘。'
         };
       }
     },
@@ -1554,7 +1583,7 @@
             '四柱地支 ' + ctx.pillarBranches.join('') + '。四柱地支所填宫位：' +
             (byPillar.join('、') || '无') + '。盘面标实：' +
             (solid.join('、') || '无') + '；标虚：' + (weak.join('、') || '无') +
-            '。宫位强弱只定落宫层次，星体强弱须另看入垣、升殿、得时失令、虚实与同宫生克（见下条）。'
+            '。宫位强弱只定落宫层次，星体强弱须另看入垣、升殿、宿度同气得度、得时失令、泄气受制、虚实与同宫生克（见下条）。'
         };
       }
     },
@@ -1568,6 +1597,10 @@
         q('如强宫落空，难谓之强，弱宫坐实，难谓之弱', '02-4', 'kanpan-30', DOC_KANPAN_QIANGRUO),
         q('以经宿言之，则升殿入垣为强，失度受制为弱', '02-4', 'kanpan-30', DOC_KANPAN_QIANGRUO),
         q('以纬星言之，则逢生有救为强，受克无援为弱', '02-4', 'kanpan-30', DOC_KANPAN_QIANGRUO),
+        q('房虚昴星以日火为主，心危毕张以月水为主', '06-3'),
+        q('命主在生命主的度上.如火命在木度上', '02-4', 'kanpan-19', '七政四余理法篇——天官派的论法'),
+        q('土躔牛宿，归垣而泄气。木躔斗宿，升殿而退行。皆得失相半。', '02-4', 'kanpan-29', '七政四余技法篇——《星盘集论》完整版'),
+        q('凡恩用星，躔于受克之度者。为福为祸，俱减力量。', '02-4', 'kanpan-29', '七政四余技法篇——《星盘集论》完整版'),
         q('得时令，就是月令为主。如寅卯月，木得时令，木星最旺', '01-3', 'kanpan-30', DOC_KANPAN_QIANGRUO)
       ],
       match: function (ctx) {
@@ -1591,7 +1624,7 @@
         return {
           status: 'fact',
           detail: '强弱分层合看：①宫位层——强宫命官田妻男福财，弱宫兄奴疾相迁，奴仆宫属弱宫，但“强宫落空难谓之强，弱宫坐实难谓之弱”；' +
-            '②星体层——得时得令、入垣（木寅亥、火卯戌、土子丑、金辰酉、水申巳、日午、月未）、升殿（躔本五行度）为强，失时失令、失度受制为弱；' +
+            '②星体层——得时得令、入垣（木寅亥、火卯戌、土子丑、金辰酉、水申巳、日午、月未）、升殿（躔本宿，如角斗奎井木、尾室觜翼火、房虚昴星日、心危毕张月）、宿度同气（日度作火、月度作水，如火在日度、水在月度、日火互躔）与得度（度生星，如火命在木度）为强，失时失令、泄气（星生度，如土躔牛宿）、受制（度克星）为弱；' +
             '③生克层——同宫逢生有救为强，受克无援为弱；④神煞化曜——奴宫原带禄马、贵人、长生、帝旺、殿驾、崇勋类吉神者不可以奴仆论。' +
             '本盘十一曜：' + (parts.join('；') || '—') + '。' + extra +
             '注：寅卯月木得时令是月令得时，不是寅卯宫入垣；不可混。'
@@ -1600,9 +1633,11 @@
     },
     {
       id: 'ming-ruyuan-shengdian', basis: 'both', aspect: 'ming', kind: 'derived',
-      title: '七政入垣升殿（经宿得强）',
+      title: '经宿得强（入垣·升殿·宿度同气·得度）',
       quotes: [
         q('以经宿言之，则升殿入垣为强，失度受制为弱', '02-4', 'kanpan-30', DOC_KANPAN_QIANGRUO),
+        q('房虚昴星以日火为主，心危毕张以月水为主', '06-3'),
+        q('命主在生命主的度上.如火命在木度上', '02-4', 'kanpan-19', '七政四余理法篇——天官派的论法'),
         q('木临寅亥是真垣，精神百倍（木居寅亥）', '02-3', DOC_ZHANGGUO),
         q('凡命中有用之星，不但主星不宜伤克，即用星之本殿本垣，俱不宜有星来克。', '02-4', 'kanpan-29', '七政四余技法篇——《星盘集论》完整版'),
         q('星辰有退而升殿入垣者，皆谓有情，反作吉论。', '02-4', 'kanpan-29', '七政四余技法篇——《星盘集论》完整版')
@@ -1612,7 +1647,7 @@
         STAR_ORDER.forEach(function (n) {
           var pr = starStrengthProfile(ctx, n);
           if (!pr) return;
-          if (!pr.home && !pr.dian) return;
+          if (!pr.home && !pr.dian && !pr.degSame && !pr.degGen) return;
           var roles = [];
           if (ctx.lifeDegreeLord === n) roles.push('命度主（用星）');
           if (ctx.lifeLord === n) roles.push('命宫主');
@@ -1625,16 +1660,21 @@
         var core = hits.some(function (h) { return h.roles.length > 0; });
         var rows = hits.map(function (h) {
           var pr = h.pr;
-          var mark = (pr.home && pr.dian) ? '入垣兼升殿' : (pr.home ? '入垣' : '升殿');
+          var marks = [];
+          if (pr.home) marks.push('入垣');
+          if (pr.dian) marks.push('升殿');
+          else if (pr.degSame) marks.push((pr.xiuElem === '日' || pr.name === '日') ? '同气（日火）' : ((pr.xiuElem === '月' || pr.name === '月') ? '同气（月水）' : '同气'));
+          if (pr.degGen) marks.push('得度');
+          var mark = marks.join('兼');
           return mark + '·' + strengthProfileText(pr, true) +
             (h.roles.length ? '〔' + h.roles.join('、') + '〕' : '');
         });
         return {
           status: core ? 'match' : 'partial',
-          detail: '本盘七政入垣升殿：' + rows.join('；') +
-            '。按“升殿入垣为强”属经宿得强之象；仍须依强弱分层全项合看（落空、受克无援、得时失令与虚实），不可因入垣而忽略落空受克。' +
-            (core ? '命度主/命宫主/身主/身度主/天官得入垣升殿，为命身用星得强之重点。' :
-              '此盘入垣升殿不属命身主用星，只作旁参。')
+          detail: '本盘经宿得强（入垣、升殿、宿度同气、得度）：' + rows.join('；') +
+            '。按“升殿入垣为强”及宿度同气、度生星得度为经宿得强之象；仍须依强弱分层全项合看（落空、受克无援、得时失令、泄气受制与虚实），不可因一时得气而忽略落空受克。' +
+            (core ? '命度主/命宫主/身主/身度主/天官得经宿之强，为命身用星得强之重点。' :
+              '此盘经宿得强不属命身主用星，只作旁参。')
         };
       }
     },
@@ -1881,7 +1921,7 @@
           return {
             status: 'partial',
             detail: '妻星' + esc(qx.name) + '落' + esc(fmtHouse(qx.house)) + '，' + esc(strengthProfileText(pr)) +
-              '；仅居弱宫而未落空，按《论强弱》“弱宫坐实，难谓之弱”及入垣、升殿、得时、逢生有救诸项合看，未可即断为“居空弱地”。该宫神煞 ' +
+              '；仅居弱宫而未落空，按《论强弱》“弱宫坐实，难谓之弱”及入垣、升殿、宿度同气得度、得时、逢生有救诸项合看，未可即断为“居空弱地”。该宫神煞 ' +
               esc(shenshaText(qx.house, 8)) + '，' + (extras ? '见的杀/六害/白虎之一' : '未见“的杀、六害、白虎”加临') + '。'
           };
         }
@@ -2146,7 +2186,7 @@
           } else if (pr.houseStrength === '弱') {
             weakOnly = true;
             weaks.push(s.name + '落' + pr.branch + '·' + pr.houseName +
-              '（弱宫，' + (pr.home ? '入垣，' : '') + (pr.dian ? '升殿，' : '') + pr.tendency + '）');
+              '（弱宫，' + (pr.home ? '入垣，' : '') + (pr.dian ? '升殿，' : (pr.degSame ? '同气，' : '')) + (pr.degGen ? '得度，' : '') + pr.tendency + '）');
           }
         });
         if (!weaks.length) return null;
@@ -2161,7 +2201,7 @@
         return {
           status: 'partial',
           detail: '财星居空弱地：' + esc(weaks.join('；')) + '。' +
-            (weakOnly ? '其中仅居弱宫而未落空者，按《论强弱》“弱宫坐实，难谓之弱”，不即等同于“财星落空”；须合入垣、升殿、得时失时与同宫生克。' : '') +
+            (weakOnly ? '其中仅居弱宫而未落空者，按《论强弱》“弱宫坐实，难谓之弱”，不即等同于“财星落空”；须合入垣、升殿、宿度同气得度、泄气受制、得时失时与同宫生克。' : '') +
             '劫财' +
             (jieStar ? esc(jieStar.name + '落' + jieStar.house.branch + '·' + jieStar.house.name) : '—') +
             (jieIn.length ? '，见' + esc(jieIn.join('、')) : '，未临财帛、未与正偏财同宫') +
@@ -2612,7 +2652,7 @@
           { k: '旺相休囚死', v: st },
           { k: '昼夜向明 / 背曜', v: (ctx.dayNight || '—') + '：向明 ' + m.xiang.join('、') + '；背曜 ' + m.bei.join('、') },
           { k: '十一曜星情', v: starText },
-          { k: '星体强弱（入垣/升殿/得时/生克/虚实）', v: strengthSummaryText(ctx) || '—' }
+          { k: '星体强弱（入垣/升殿/宿度/得时/生克/虚实）', v: strengthSummaryText(ctx) || '—' }
         ];
       },
       gaps: [
@@ -3831,7 +3871,7 @@
     }
     return '<section class="card itp-head-card" id="itp-top">' +
       '<header class="card-head"><h3>离线占断（双盘）</h3><span class="itp-badge">知识库规则 · 本地运行</span></header>' +
-      '<p class="itp-note">依据内嵌知识库明文条件与双盘全量数据自动匹配：<b>星情为占断先导</b>（四时月令、旺相休囚死、昼夜向明/背曜、七政四时喜忌），<b>气候寒暖按节气</b>（以出生时刻所处二十四节气定寒暖，如申月虽属秋令而初秋犹热、戌月虽属秋令而深秋已寒、寅月虽属春令而犹寒；与月令旺相休囚死分层合看，不以春夏秋冬四字概断），再按原文归属取盘。取盘首要，<b>绝不能混</b>：天官、财官及天官八法/经络贯穿（细目 03-*）取<b>黄道今宿盘</b>；果老（细目 02-*）、琴堂（细目 04-*）等取<b>赤道恒星盘</b>；专题 07-* 按所引原文归属（引果老/琴堂者赤道，引天官/星命说证等天官系者黄道）；两系并见者才双盘对照。<b>论强弱分层合看</b>：宫位有强宫/弱宫（奴仆属弱宫），星体另看得时失令、入垣（木寅亥、火卯戌、土子丑、金辰酉、水申巳、日午、月未）、升殿（本五行度）、同宫生克与虚实（强宫落空难谓之强，弱宫坐实难谓之弱）；奴宫带禄马贵人长生帝旺殿驾崇勋类吉神者不可以奴仆论，命身主弱而奴星强则防“主弱奴强”；不可见弱宫即断弱，也不可见入垣即忽略落空受克。每条结论附引文出处，可点开细目/详解或原典；未覆盖处标“资料未载”，不作确定性宿命断言。十神化曜按知识库 03-1“生年干定十神化曜”重算，与星盘页化曜栏的 Moira 起例可能不同，本页以重算者为准。</p>' +
+      '<p class="itp-note">依据内嵌知识库明文条件与双盘全量数据自动匹配：<b>星情为占断先导</b>（四时月令、旺相休囚死、昼夜向明/背曜、七政四时喜忌），<b>气候寒暖按节气</b>（以出生时刻所处二十四节气定寒暖，如申月虽属秋令而初秋犹热、戌月虽属秋令而深秋已寒、寅月虽属春令而犹寒；与月令旺相休囚死分层合看，不以春夏秋冬四字概断），再按原文归属取盘。取盘首要，<b>绝不能混</b>：天官、财官及天官八法/经络贯穿（细目 03-*）取<b>黄道今宿盘</b>；果老（细目 02-*）、琴堂（细目 04-*）等取<b>赤道恒星盘</b>；专题 07-* 按所引原文归属（引果老/琴堂者赤道，引天官/星命说证等天官系者黄道）；两系并见者才双盘对照。<b>论强弱分层合看</b>：宫位有强宫/弱宫（奴仆属弱宫），星体另看得时失令、入垣（木寅亥、火卯戌、土子丑、金辰酉、水申巳、日午、月未）、升殿（躔本宿）与宿度同气（日度作火、月度作水，如火在日度、水在月度、日火互躔）、得度（度生星）、泄气（星生度）、受制（度克星）、同宫生克与虚实（强宫落空难谓之强，弱宫坐实难谓之弱）；奴宫带禄马贵人长生帝旺殿驾崇勋类吉神者不可以奴仆论，命身主弱而奴星强则防“主弱奴强”；不可见弱宫即断弱，也不可见入垣即忽略落空受克。每条结论附引文出处，可点开细目/详解或原典；未覆盖处标“资料未载”，不作确定性宿命断言。十神化曜按知识库 03-1“生年干定十神化曜”重算，与星盘页化曜栏的 Moira 起例可能不同，本页以重算者为准。</p>' +
       '<div class="itp-meta">' + titleBits.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>' +
       dualSum +
       '<div class="itp-summary" id="itpSummary"></div>' +
