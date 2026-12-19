@@ -36,6 +36,7 @@ public final class WebServer {
     private static final int MAX_FORM_BODY = 256 * 1024;
     private static final int MAX_AI_BODY = 16 * 1024 * 1024;
     private static final int MAX_AI_ERROR = 2 * 1024 * 1024;
+    private static final int MAX_SAVE_BODY = 32 * 1024 * 1024;
     private static final int AI_CONNECT_TIMEOUT = 20000;
     private static final int AI_READ_TIMEOUT = 900000;
 
@@ -43,17 +44,19 @@ public final class WebServer {
     private final ChartEngine engine;
     private final String version;
     private final Runnable onShutdown;
+    private final Runnable onActivate;
     private final Object logLock;
 
     private HttpServer server;
     private ExecutorService executor;
 
     public WebServer(File webRoot, ChartEngine engine, String version,
-            Runnable onShutdown, Object logLock) {
+            Runnable onShutdown, Runnable onActivate, Object logLock) {
         this.webRoot = webRoot;
         this.engine = engine;
         this.version = version;
         this.onShutdown = onShutdown;
+        this.onActivate = onActivate;
         this.logLock = logLock;
     }
 
@@ -203,6 +206,14 @@ public final class WebServer {
             handleDeepSeek(ex, path, method);
             return;
         }
+        if (path.equals("/api/activate")) {
+            handleActivate(ex, method);
+            return;
+        }
+        if (path.equals("/api/save")) {
+            handleSave(ex, path, method);
+            return;
+        }
         if (path.equals("/api/shutdown")) {
             handleShutdown(ex, path, method);
             return;
@@ -338,6 +349,102 @@ public final class WebServer {
                 }
             }
         }
+    }
+
+    private void handleActivate(HttpExchange ex, String method) throws IOException {
+        if (!"POST".equals(method) || !isLocalRequest(ex)) {
+            sendJson(ex, 403, "{\"ok\":false,\"error\":\"forbidden\"}");
+            return;
+        }
+        Runnable action = onActivate;
+        if (action == null) {
+            sendJson(ex, 503, "{\"ok\":false,\"error\":\"window unavailable\"}");
+            return;
+        }
+        try {
+            action.run();
+            sendJson(ex, 200, "{\"ok\":true}");
+        } catch (Throwable t) {
+            log("activate failed: " + t);
+            sendJson(ex, 500, "{\"ok\":false,\"error\":"
+                    + Json.stringify(messageOf(t)) + "}");
+        }
+    }
+
+    private void handleSave(HttpExchange ex, String path, String method)
+            throws IOException {
+        if (!"POST".equals(method) || !isLocalRequest(ex)) {
+            sendJson(ex, 403, "{\"ok\":false,\"error\":\"forbidden\"}");
+            return;
+        }
+        Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
+        String name = sanitizeName(q.get("name"));
+        byte[] data;
+        try {
+            data = readBodyBytes(ex.getRequestBody(), MAX_SAVE_BODY);
+        } catch (IOException e) {
+            sendJson(ex, 413, "{\"ok\":false,\"error\":\"文件过大\"}");
+            return;
+        }
+        try {
+            File dir = resolveDownloadDir();
+            if (!dir.isDirectory() && !dir.mkdirs())
+                throw new IOException("无法创建导出目录：" + dir);
+            File out = uniqueFile(dir, name);
+            Files.write(out.toPath(), data);
+            log("已导出文件：" + out.getAbsolutePath() + "（" + data.length + " 字节）");
+            Map<String, Object> res = new LinkedHashMap<>();
+            res.put("ok", true);
+            res.put("saved", out.getAbsolutePath());
+            res.put("name", out.getName());
+            sendJson(ex, 200, Json.stringify(res));
+        } catch (Throwable t) {
+            log("保存导出文件失败：" + t);
+            sendJson(ex, 500, "{\"ok\":false,\"error\":"
+                    + Json.stringify(messageOf(t)) + "}");
+        }
+    }
+
+    private static File resolveDownloadDir() {
+        String override = System.getProperty("xinghai.downloads");
+        if (override != null && !override.trim().isEmpty())
+            return new File(override.trim(), "XinghaiQionglin");
+        String userHome = System.getenv("USERPROFILE");
+        if (userHome == null || userHome.trim().isEmpty())
+            userHome = System.getProperty("user.home", ".");
+        return new File(new File(userHome, "Downloads"), "XinghaiQionglin");
+    }
+
+    private static String sanitizeName(String fileName) {
+        String n = fileName == null ? "" : fileName.trim();
+        n = n.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]", "_");
+        if (n.isEmpty() || ".".equals(n) || "..".equals(n))
+            n = "xinghai-export.txt";
+        if (n.matches("(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\\..*)?$"))
+            n = "_" + n;
+        if (n.length() > 120) {
+            int dot = n.lastIndexOf('.');
+            if (dot > 0 && n.length() - dot <= 16)
+                n = n.substring(0, 120 - (n.length() - dot)) + n.substring(dot);
+            else
+                n = n.substring(0, 120);
+        }
+        return n;
+    }
+
+    private static File uniqueFile(File dir, String name) {
+        File f = new File(dir, name);
+        if (!f.exists())
+            return f;
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : "";
+        for (int i = 1; i < 1000; i++) {
+            File g = new File(dir, base + " (" + i + ")" + ext);
+            if (!g.exists())
+                return g;
+        }
+        return new File(dir, base + "-" + System.currentTimeMillis() + ext);
     }
 
     private void handleShutdown(HttpExchange ex, String path, String method) throws IOException {

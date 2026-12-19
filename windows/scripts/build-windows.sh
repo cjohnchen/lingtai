@@ -4,12 +4,15 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WIN="$ROOT/windows"
-VERSION="${VERSION:-1.15.0}"
+VERSION="${VERSION:-1.15.1}"
 JRE_URL="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip"
 JRE_NAME="OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip"
 JRE_DIR_NAME="jdk-21.0.13.1+2-jre"
 L4J_URL="https://downloads.sourceforge.net/project/launch4j/launch4j-3/3.50/launch4j-3.50-linux-x64.tgz"
 L4J_NAME="launch4j-3.50-linux-x64.tgz"
+SWT_URL="https://repo1.maven.org/maven2/org/eclipse/platform/org.eclipse.swt.win32.win32.x86_64/3.126.0/org.eclipse.swt.win32.win32.x86_64-3.126.0.jar"
+SWT_NAME="org.eclipse.swt.win32.win32.x86_64-3.126.0.jar"
+SWT_SHA256="72039b5a1552923783770f714f5ff982486ecbb48c95b0325881bce3691d5655"
 
 CACHE="${XINGHAI_CACHE:-$WIN/.cache}"
 BUILD="$WIN/build"
@@ -52,6 +55,15 @@ if [ ! -f "$L4J_HOME/launch4j.jar" ]; then
   rm -rf "$CACHE/l4j-extract"
 fi
 
+# SWT 内嵌浏览器（Windows Edge / WebView2）
+SWT_JAR="$CACHE/$SWT_NAME"
+fetch "$SWT_URL" "$SWT_JAR"
+ACTUAL_SWT="$(sha256sum "$SWT_JAR" | awk '{print $1}')"
+if [ "$ACTUAL_SWT" != "$SWT_SHA256" ]; then
+  echo "SWT 校验失败：期望 $SWT_SHA256 实际 $ACTUAL_SWT" >&2
+  exit 1
+fi
+
 # ---------- 2. 编译 Java ----------
 rm -rf "$BUILD"
 mkdir -p "$BUILD/classes" "$BUILD/jar-res" "$PKG/app" "$PKG/web" "$PKG/data" "$PKG/runtime" "$PKG/licenses"
@@ -62,10 +74,17 @@ printf '%s\n' \
   "$SRC/android/ChartEngine.java" \
   "$SRC/android/Json.java" \
   "$SRC/android/MoiraIO.java" >> "$BUILD/sources.txt"
-javac --release 17 -encoding UTF-8 -d "$BUILD/classes" @"$BUILD/sources.txt"
+javac --release 17 -encoding UTF-8 -cp "$SWT_JAR" -d "$BUILD/classes" @"$BUILD/sources.txt"
+cp "$SWT_JAR" "$PKG/app/swt.jar"
 cp "$WIN/assets/xinghai-icon.png" "$BUILD/jar-res/xinghai-icon.png"
+cat > "$BUILD/MANIFEST.MF" <<'EOF'
+Manifest-Version: 1.0
+Main-Class: org.athomeprojects.desktop.DesktopMain
+Class-Path: swt.jar
+
+EOF
 jar --create --file "$BUILD/moira-desktop.jar" \
-  --main-class org.athomeprojects.desktop.DesktopMain \
+  --manifest "$BUILD/MANIFEST.MF" \
   -C "$BUILD/classes" . -C "$BUILD/jar-res" xinghai-icon.png
 cp "$BUILD/moira-desktop.jar" "$PKG/app/"
 

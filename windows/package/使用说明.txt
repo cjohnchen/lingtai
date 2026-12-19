@@ -1,52 +1,57 @@
-星海琼林 · 七政四余排盘（Windows 版 1.15.0）
+星海琼林 · 七政四余排盘（Windows 版 1.15.1）
 ================================================
 
 一、运行环境
 - Windows 10 / 11 64 位（x64）。
-- 已内置 Temurin JRE 21（runtime 文件夹），无需另外安装 Java。
-- 界面使用系统默认浏览器（推荐 Edge / Chrome / Firefox 等现代浏览器）。
+- 已内置 Temurin JRE 21（runtime 文件夹）与内嵌浏览器组件，无需另外安装 Java。
+- 界面使用 Windows 内置的 Microsoft Edge WebView2 运行时在独立窗口中显示
+  （Windows 11 及已更新 Edge 的 Windows 10 通常已自带；不打开外部浏览器）。
+  若提示缺少 WebView2 运行时，请安装 Microsoft Edge WebView2 Runtime 后重试。
 
 二、启动与退出
 1. 请先把整个压缩包完整解压到任意普通文件夹（不要只单独复制 exe），
    保持 app、data、web、runtime 与 XinghaiQionglin.exe 在同一目录。
-2. 双击 XinghaiQionglin.exe。程序会在本机启动排盘服务并自动打开浏览器
-   进入「星海琼林」排盘台（地址默认 http://127.0.0.1:17654/app.html ，
-   端口被占用时自动改用 17655–17664）。
-3. 程序会驻留在系统托盘（任务栏右下角图标）：点击图标或右键「打开星海琼林」
-   可再次打开界面；右键「退出」即可关闭本地服务。
-4. 也可以双击「退出星海琼林.bat」退出；若 exe 被安全软件拦截，可双击
-   「启动星海琼林.bat」作为备用启动方式。
+2. 双击 XinghaiQionglin.exe，程序会直接打开「星海琼林」桌面窗口
+   （内部地址为本机 http://127.0.0.1:17654/app.html ，端口被占用时自动
+   改用 17655–17664），不会调用系统浏览器。
+3. 关闭窗口即退出程序（本地服务同时停止）。也可以双击「退出星海琼林.bat」
+   关闭正在运行的程序；若 exe 被安全软件拦截，可双击「启动星海琼林.bat」
+   作为备用启动方式。
+4. 程序为单实例：重复双击 XinghaiQionglin.exe 会直接唤醒已打开的窗口。
 
 三、功能说明
 - 与 Android 版共用同一份前端与排盘引擎（Moira / Swiss Ephemeris）：
   现代盘 / 传统盘、黄道今宿制 / 赤道恒星制、双盘离线占断、知识库全文检索、
   大限小限流年、AI 断课与多轮研讨等。
 - 排盘、占断、知识库均在本机离线完成，不需要联网。
-- 「AI断课」为可选联网功能：需自行填写 DeepSeek API Key（仅保存在本机浏览器
-  localStorage），请求经本机 127.0.0.1 服务转发到所配置的 HTTPS 接口
+- 「AI断课」为可选联网功能：需自行填写 DeepSeek API Key（仅保存在本机 WebView2
+  数据中），请求经本机 127.0.0.1 服务转发到所配置的 HTTPS 接口
   （默认 https://api.deepseek.com/chat/completions），不经过其他服务器。
-- 导出：盘面 SVG、JSON、AI 断课 TXT 由浏览器下载功能保存到浏览器默认下载目录。
+- 导出：盘面 SVG、JSON、AI 断课 TXT 直接保存到系统「下载」目录下的
+  XinghaiQionglin 文件夹（通常为 C:\Users\<用户名>\Downloads\XinghaiQionglin），
+  界面会提示完整保存路径；同名文件自动加序号，不覆盖旧文件。
 - 与 APK 版相同，Windows 版不提供「Moira 传统盘 SVG」导出（点击该按钮会给出
   提示），请使用「盘面 SVG」或「JSON」导出。
 
 四、数据与隐私
 - 本地服务只监听 127.0.0.1（仅本机可访问），不对外开放端口。
-- 排盘参数、AI 配置与案例存盘保存在浏览器 localStorage（按
-  http://127.0.0.1:17654 站点保存）；清除该站点的浏览器数据会一并清除。
+- 排盘参数、AI 配置与案例存盘保存在内嵌 WebView2 的 localStorage 中
+  （%LOCALAPPDATA%\XinghaiQionglin\webview2\EBWebView，按
+  http://127.0.0.1:17654 站点保存）；删除该目录会一并清除这些数据。
 - 工作目录不会被写入；状态/日志保存在
   %LOCALAPPDATA%\XinghaiQionglin\（日志 logs\desktop.log）。
 
 五、常见问题
 - 首次运行若出现「Windows 已保护你的电脑」（SmartScreen）提示：本程序未购买
   代码签名证书，属正常提示，请点「更多信息」→「仍要运行」。
-- 若双击后没有弹出浏览器：请手动打开 http://127.0.0.1:17654/app.html
-  （或查看日志中的实际端口）。
+- 若提示「需要 Microsoft Edge WebView2 运行时」：请到微软官网下载安装
+  Microsoft Edge WebView2 Runtime（Evergreen）后重新打开程序。
 - 若提示启动失败或页面异常：查看 %LOCALAPPDATA%\XinghaiQionglin\logs\desktop.log。
-- 若浏览器缓存了旧页面：请按 Ctrl+F5 强制刷新。
-- 升级新版本：先退出旧版本，再解压覆盖到新文件夹即可；原有浏览器数据仍会保留
+- 升级新版本：关闭旧版本窗口后，解压到新文件夹即可；原有 WebView2 数据仍会保留
   （只要仍使用默认端口 17654）。
 
 六、许可
 - 排盘内核：Moira（Copyright 2004-2015 At Home Projects）及 moira-modern，GPL-2.0。
 - 星历：Swiss Ephemeris（Astrodienst），SEPL 许可。
+- 内嵌浏览器：Eclipse SWT（EPL-2.0），WebView2 Runtime 由 Microsoft Edge 提供。
 - 本项目遵循 GPL-2.0；许可证全文见 licenses 文件夹。

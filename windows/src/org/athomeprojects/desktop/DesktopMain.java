@@ -2,26 +2,17 @@ package org.athomeprojects.desktop;
 
 import org.athomeprojects.android.ChartEngine;
 
-import javax.imageio.ImageIO;
 import javax.swing.JOptionPane;
-import java.awt.Desktop;
 import java.awt.GraphicsEnvironment;
-import java.awt.Image;
-import java.awt.MenuItem;
-import java.awt.PopupMenu;
-import java.awt.SystemTray;
-import java.awt.TrayIcon;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
-import java.net.URI;
 import java.net.URL;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -33,14 +24,15 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 星海琼林 Windows 桌面版入口：启动本地 HTTP 服务（复用 Android 版同一前端与
- * 排盘引擎），用系统默认浏览器打开界面，并在系统托盘提供打开/退出菜单。
+ * 排盘引擎），用内嵌的 WebView2 窗口直接显示界面，不调用外部浏览器。
  */
 public final class DesktopMain {
     public static final String APP_NAME = "星海琼林";
-    public static final String VERSION = "1.15.0";
+    public static final String VERSION = "1.15.1";
     public static final int DEFAULT_PORT = 17654;
     private static final int MAX_PORT_TRIES = 11;
 
@@ -48,7 +40,6 @@ public final class DesktopMain {
     private static File logFile;
     private static File stateDir;
 
-    private static TrayIcon trayIcon;
     private static FileChannel lockChannel;
     private static FileLock instanceLock;
 
@@ -69,17 +60,16 @@ public final class DesktopMain {
             System.exit(code);
     }
 
-    private static int run(String[] args) throws Exception {
+    private static int run(final String[] args) throws Exception {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE);
-        boolean openBrowser = true;
-        boolean noTray = false;
+        boolean noUi = false;
         int basePort = DEFAULT_PORT;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
-            if ("--no-browser".equals(a)) {
-                openBrowser = false;
+            if ("--no-ui".equals(a) || "--no-browser".equals(a)) {
+                noUi = true;
             } else if ("--no-tray".equals(a)) {
-                noTray = true;
+                // 兼容旧参数：窗口关闭即退出，无托盘
             } else if ("--port".equals(a) && i + 1 < args.length) {
                 basePort = Integer.parseInt(args[++i]);
             } else if ("--version".equals(a)) {
@@ -87,7 +77,7 @@ public final class DesktopMain {
                 return 0;
             } else if ("--help".equals(a) || "-h".equals(a)) {
                 System.out.println(APP_NAME + " " + VERSION + " Windows 版");
-                System.out.println("用法：XinghaiQionglin.exe [--port 17654] [--no-browser] [--no-tray]");
+                System.out.println("用法：XinghaiQionglin.exe [--port 17654] [--no-ui]");
                 return 0;
             }
         }
@@ -111,20 +101,21 @@ public final class DesktopMain {
         if (!stateDir.isDirectory() && !stateDir.mkdirs())
             log(LOG_LOCK, "无法创建状态目录：" + stateDir);
 
-        // 单实例：已有实例在运行时直接打开浏览器。
+        // 单实例：已有实例在运行时唤醒它的窗口。
         if (!acquireInstanceLock()) {
             int existing = waitForExistingPort(basePort);
             String url = "http://127.0.0.1:" + existing + "/app.html";
-            log(LOG_LOCK, "已有实例在运行，打开 " + url);
-            if (openBrowser)
-                openBrowser(url);
+            log(LOG_LOCK, "已有实例在运行（端口 " + existing + "）：" + url);
+            if (!noUi)
+                activateExisting(existing);
             return 0;
         }
-        if (openBrowser && probeHealth(basePort)) {
+        if (probeHealth(basePort)) {
             String url = "http://127.0.0.1:" + basePort + "/app.html";
-            log(LOG_LOCK, "端口已有星海琼林实例，打开 " + url);
+            log(LOG_LOCK, "端口已有星海琼林实例（端口 " + basePort + "）：" + url);
             releaseInstanceLock();
-            openBrowser(url);
+            if (!noUi)
+                activateExisting(basePort);
             return 0;
         }
 
@@ -148,10 +139,19 @@ public final class DesktopMain {
                     log(LOG_LOCK, "停止服务失败：" + t);
                 }
                 removePortFile();
-                removeTray();
                 releaseInstanceLock();
                 log(LOG_LOCK, "已退出");
                 System.exit(0);
+            }
+        };
+
+        final AtomicReference<Runnable> activateRef = new AtomicReference<Runnable>();
+        Runnable onActivate = new Runnable() {
+            @Override
+            public void run() {
+                Runnable r = activateRef.get();
+                if (r != null)
+                    r.run();
             }
         };
 
@@ -161,16 +161,16 @@ public final class DesktopMain {
             int p = basePort + i;
             if (i > 0 && probeHealth(p)) {
                 String url = "http://127.0.0.1:" + p + "/app.html";
-                log(LOG_LOCK, "发现已有实例端口 " + p + "，打开 " + url);
+                log(LOG_LOCK, "发现已有实例端口 " + p + "：" + url);
                 releaseInstanceLock();
-                if (openBrowser)
-                    openBrowser(url);
+                if (!noUi)
+                    activateExisting(p);
                 return 0;
             }
             if (!isPortFree(p))
                 continue;
             WebServer candidate = new WebServer(webDir, engine, VERSION,
-                    shutdown, LOG_LOCK);
+                    shutdown, onActivate, LOG_LOCK);
             try {
                 candidate.start(p);
                 server = candidate;
@@ -190,15 +190,38 @@ public final class DesktopMain {
         final String url = "http://127.0.0.1:" + port + "/app.html";
         log(LOG_LOCK, "服务已启动：" + url);
 
-        if (!noTray)
-            setupTray(url, shutdown);
-        if (openBrowser)
-            openBrowser(url);
-        else
+        if (noUi) {
+            activateRef.set(new Runnable() {
+                @Override
+                public void run() {
+                    log(LOG_LOCK, "收到激活请求（无界面模式）");
+                }
+            });
             System.out.println("星海琼林已启动：" + url);
+            new CountDownLatch(1).await();
+            return 0;
+        }
 
-        // 非守护 HTTP/托盘线程保持进程；主线程等待退出。
-        new CountDownLatch(1).await();
+        DesktopWindow window = new DesktopWindow();
+        activateRef.set(new Runnable() {
+            @Override
+            public void run() {
+                window.activate();
+            }
+        });
+        File webViewDir = resolveWebViewDir();
+        if (!window.open(url, VERSION, webViewDir)) {
+            log(LOG_LOCK, "无法创建应用窗口：" + window.getLastError());
+            try {
+                server.stop();
+            } catch (Throwable ignored) {
+            }
+            removePortFile();
+            releaseInstanceLock();
+            return 1;
+        }
+        log(LOG_LOCK, "内嵌窗口已打开（WebView2 数据：" + webViewDir.getAbsolutePath() + "）");
+        window.runLoop(shutdown);
         return 0;
     }
 
@@ -233,26 +256,26 @@ public final class DesktopMain {
                 && new File(dir, "data/cities.prop").isFile();
     }
 
-    private static File resolveStateDir() {
+    private static File resolveBaseDir() {
         String local = System.getenv("LOCALAPPDATA");
-        File base;
         if (local != null && !local.trim().isEmpty())
-            base = new File(local, "XinghaiQionglin");
-        else
-            base = new File(System.getProperty("user.home", "."), ".xinghai-qionglin");
-        return new File(base, "state");
+            return new File(local, "XinghaiQionglin");
+        return new File(System.getProperty("user.home", "."), ".xinghai-qionglin");
+    }
+
+    private static File resolveStateDir() {
+        return new File(resolveBaseDir(), "state");
+    }
+
+    private static File resolveWebViewDir() {
+        return new File(resolveBaseDir(), "webview2");
     }
 
     private static void initLogging() {
         try {
             String dir = System.getProperty("xinghai.logdir");
             File base = dir != null && !dir.trim().isEmpty()
-                    ? new File(dir)
-                    : (System.getenv("LOCALAPPDATA") != null
-                            && !System.getenv("LOCALAPPDATA").trim().isEmpty()
-                                    ? new File(System.getenv("LOCALAPPDATA"), "XinghaiQionglin")
-                                    : new File(System.getProperty("user.home", "."),
-                                            ".xinghai-qionglin"));
+                    ? new File(dir) : resolveBaseDir();
             File logDir = new File(base, "logs");
             if (!logDir.isDirectory())
                 logDir.mkdirs();
@@ -413,91 +436,36 @@ public final class DesktopMain {
         }
     }
 
-    // ---------- 托盘与浏览器 ----------
-
-    private static void setupTray(final String url, final Runnable shutdown) {
+    private static boolean activateExisting(int port) {
+        HttpURLConnection conn = null;
         try {
-            if (!SystemTray.isSupported()) {
-                log(LOG_LOCK, "系统托盘不可用");
-                return;
+            URL u = new URL("http://127.0.0.1:" + port + "/api/activate");
+            conn = (HttpURLConnection) u.openConnection();
+            conn.setConnectTimeout(800);
+            conn.setReadTimeout(1200);
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("X-Xinghai-Request", "desktop");
+            conn.setFixedLengthStreamingMode(0);
+            conn.getOutputStream().close();
+            int code = conn.getResponseCode();
+            if (code == 200) {
+                log(LOG_LOCK, "已唤醒已有实例窗口（端口 " + port + "）");
+                return true;
             }
-            Image img = null;
-            try (InputStream in = DesktopMain.class.getResourceAsStream(
-                    "/xinghai-icon.png")) {
-                if (in != null)
-                    img = ImageIO.read(in);
-            } catch (Throwable t) {
-                log(LOG_LOCK, "加载托盘图标失败：" + t);
-            }
-            if (img == null) {
-                log(LOG_LOCK, "缺少托盘图标资源");
-                return;
-            }
-            PopupMenu menu = new PopupMenu();
-            MenuItem open = new MenuItem("打开星海琼林");
-            open.addActionListener(e -> openBrowserAsync(url));
-            MenuItem exitItem = new MenuItem("退出");
-            exitItem.addActionListener(e -> new Thread(shutdown, "xinghai-tray-exit").start());
-            menu.add(open);
-            menu.addSeparator();
-            menu.add(exitItem);
-            trayIcon = new TrayIcon(img, APP_NAME + " " + VERSION + "（点击打开）", menu);
-            trayIcon.setImageAutoSize(true);
-            trayIcon.addActionListener(e -> openBrowserAsync(url));
-            SystemTray.getSystemTray().add(trayIcon);
-            log(LOG_LOCK, "系统托盘已启用");
+            log(LOG_LOCK, "已有实例在运行（端口 " + port + "，HTTP " + code + "）");
         } catch (Throwable t) {
-            log(LOG_LOCK, "系统托盘初始化失败：" + t);
+            log(LOG_LOCK, "已有实例在运行（端口 " + port + "），唤醒窗口失败：" + t);
+        } finally {
+            if (conn != null)
+                conn.disconnect();
         }
+        return false;
     }
 
-    private static void removeTray() {
-        try {
-            if (trayIcon != null) {
-                SystemTray.getSystemTray().remove(trayIcon);
-                trayIcon = null;
-            }
-        } catch (Throwable ignored) {
-        }
-    }
+    // ---------- 错误提示 ----------
 
-    private static void openBrowserAsync(final String url) {
-        Thread t = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                openBrowser(url);
-            }
-        }, "xinghai-open-browser");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    private static void openBrowser(String url) {
-        try {
-            if (Desktop.isDesktopSupported()
-                    && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                Desktop.getDesktop().browse(URI.create(url));
-                return;
-            }
-        } catch (Throwable t) {
-            log(LOG_LOCK, "Desktop.browse 失败：" + t);
-        }
-        try {
-            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-            if (os.contains("win")) {
-                new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start();
-            } else if (os.contains("mac")) {
-                new ProcessBuilder("open", url).start();
-            } else {
-                new ProcessBuilder("xdg-open", url).start();
-            }
-        } catch (Throwable t) {
-            log(LOG_LOCK, "打开浏览器失败：" + t);
-            showErrorDialog("请在浏览器中打开：\n" + url);
-        }
-    }
-
-    private static void showErrorDialog(String msg) {
+    static void showErrorDialog(String msg) {
         try {
             if (GraphicsEnvironment.isHeadless()) {
                 System.err.println(msg);
