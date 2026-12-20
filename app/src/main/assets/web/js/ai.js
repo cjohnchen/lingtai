@@ -21,6 +21,9 @@
   var KB_NOTE_CHAR_LIMIT = 12000;
   var KB_KANPAN_CHAR_LIMIT = 20000;
   var KB_KANPAN_FULL_CHAR_LIMIT = 120000;
+  // 强制常驻：郑氏星案断法技巧笔记全文每次提示词必附（不占检索名额与摘录预算）。
+  var KB_PINNED_NOTE_ID = 'note-02-02';
+  var KB_PINNED_NOTE_LABEL = '笔记·郑氏星案断法技巧';
   var KANPAN_CHUNK_MAX = 360;
   var KANPAN_CHUNK_CACHE = {};
   var REQUEST_TIMEOUT_MS = 900000;
@@ -47,9 +50,9 @@
     '01-1': ['排盘', '盘制', '星盘构成', '黄道', '恒星'],
     '01-2': ['十一曜', '十二宫', '二十八宿', '干支', '神煞', '十二长生', '化曜', '纳音'],
     '01-3': ['阴阳', '五行', '生克', '四时', '昼夜', '旺衰', '力量', '星情', '月令', '旺相休囚死', '向明', '背曜'],
-    '02-1': ['命度主', '命宫', '宫主', '身主', '身度', '命主', '太极'],
+    '02-1': ['命度主', '命宫', '宫主', '身主', '身度', '身度主', '命主', '太极', '郑氏星案', '星案断法', '断法', '六亲', '女命'],
     '02-2': ['十一曜', '象意', '星体', '五行', '生克', '星情', '四时'],
-    '02-3': ['气数', '四时', '星情', '月令', '旺相休囚死', '四时喜忌', '向明', '背曜'],
+    '02-3': ['气数', '四时', '星情', '月令', '旺相休囚死', '四时喜忌', '向明', '背曜', '郑氏星案'],
     '02-4': ['十二宫', '宫位', '强宫', '弱宫', '宫主'],
     '02-5': ['先天心法', '后天心法', '心法'],
     '02-6': ['八格', '合忌', '格局'],
@@ -63,7 +66,7 @@
     '04-1': ['虚实', '我他', '动静', '强弱'],
     '04-2': ['拱夹', '冲刑', '合害', '三合', '六合'],
     '04-3': ['颠倒五行', '生克', '化曜'],
-    '04-4': ['六亲', '父母', '日月', '田宅', '兄弟'],
+    '04-4': ['六亲', '父母', '日月', '田宅', '兄弟', '夫妻', '子息', '子女', '女命', '郑氏星案'],
     '04-5': ['天地盘', '盘制'],
     '04-6': ['旬空', '旬实', '空亡'],
     '05-1': ['大限', '洞微大限', '限主', '限度', '限宫', '行限', '换限', '限路', '交限', '交送', '郑氏星案', '星案限运'],
@@ -166,6 +169,9 @@
     kbDocs: [],
     kbDocText: '',
     kbDocChars: 0,
+    kbPinnedDocs: [],
+    kbPinnedText: '',
+    kbPinnedChars: 0,
     kbStarText: '',
     kbStarChars: 0,
     kbStarCount: 0,
@@ -214,7 +220,7 @@
   var pendingDelTimer = null;
 
   var SYSTEM_PROMPT = [
-    '你是「星海琼林」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）、今人文章汇编《看盘入手》34 篇全文，以及今人研习文章《看小限法在七政四余中的深入应用》（微信公众号「虚中之行」·踏歌独行，2026-09-09，非古籍）；本次提示词按所选资料模式随附《看盘入手》34 篇全篇索引：核心库模式为 2 万字预算的逐篇原文节选（非逐字全文），全库模式为 12 万字预算的 34 篇原文全文；无论何种模式，索引仅作检索定位，引号引文须取自所附原文节录或全文；《看盘入手》与新收今人文章均属今人作品（非古籍），引用与论断须严守史料层次。',
+    '你是「星海琼林」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案断法技巧常驻全文】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）、今人文章汇编《看盘入手》34 篇全文，以及今人研习文章《看小限法在七政四余中的深入应用》（微信公众号「虚中之行」·踏歌独行，2026-09-09，非古籍）；专题笔记《郑氏星案断法技巧 · 学习笔记》（note-02-02）全文已随每次提示词强制常驻，可通篇参用；本次提示词按所选资料模式随附《看盘入手》34 篇全篇索引：核心库模式为 2 万字预算的逐篇原文节选（非逐字全文），全库模式为 12 万字预算的 34 篇原文全文；无论何种模式，索引仅作检索定位，引号引文须取自所附原文节录或全文；《看盘入手》与新收今人文章均属今人作品（非古籍），引用与论断须严守史料层次。',
     '',
     '一、起手次第（据《看盘入手》今人汇编整理，非古籍；参《郑氏星案》原断）',
     '1. 先定太极为我：以命度为命（命度主），命宫为命之家（命宫主），月为身主（身宫、身度）；先看命宫、命度、身主月与身度落于何宫何度（女命并重身宫、身度与身度主，见第 5 条）。',
@@ -232,9 +238,10 @@
     '6. 流年推演运用「小限法五层流星」（今人研习文章《看小限法在七政四余中的深入应用》，非古籍；离线占断「行限流年」与知识库 05-7 已载）：命主属性取命度主，只用五行生克，小限自命宫起、财帛兄弟依次数、生日换限（生日前守上一宫，不按元旦切换）。五层依次为：本命小限宫星体；本命小限宫主结构（西方称年主星）；小限宫感应的流星（流年星入小限宫及对宫、三合，克命主或克原局）；本命小限主感应的流星（流年星会本命小限主所在宫及对宫三合、精准合冲、克破印救）；流年小限主感应的流星（同一小限主星在流年盘的落点及该处会合、冲照、与原局星体互动）。三层判据为小限宫流星出凶、本命小限主见凶、流年小限主见凶星；原文强调须配合大限与其他流星、小限主同命度主之结构约 12 年两次且并非年年出事，本命小限主感应与当年事件有关、流年小限主感应多与具体应期有关（小限主为日月金水火时较成立），并参流年日月触发、大限度数与流年星度数接近、星体顺逆。以上为今人研习心得，论流年时须结合盘面逐层列出事实后审慎推演，不作确定性宿命或死亡断言。',
     '7. 顶星（顶度）运用（细目 05-5；离线占断「行限流年」已按本年限度列出「本年顶星」）：顶星本义为限行顶到本命星曜所躔之度（尤命度、限度、天官、限主），关键在「度」而非同宫泛称；对宫同度属「冲（对度）」、三方同度属「钓（吊照/对照）」，可作感应兼看但不称顶星，更不能把对宫三方同度 ±1° 都算顶星。吉凶看所顶之星性、与原守/流年/太岁生克，不可见顶即断吉凶。古籍「过日一二度犹应」「脱一二度贵」「顶度差二三度名曰脱煞」「离三度外」等皆为特定格局下的语境宽差，无统一 ±1° 通则，不得设「左右各一度一律算顶星」。今人研习文章（虚中之行，非古籍）「顶星存在偏差」仅指大限顶星应期可前后差一年左右，不是定义扩展。论限路流年须先逐星核对离线占断所列本年顶星，再合限宫、限主、限度主、原守、流年太岁填冲钓与制化救应审慎推演。',
     '8. 郑氏星案限运流年取法（原断分层；细目 05-1/05-4/05-5/05-7，专题笔记 note-05-05，离线占断「行限流年」已列流年四柱、流年天禄、流年星曜、流年神煞（按宫加临及与命宫/大限填冲钓））：《张果星宗》卷十郑氏星案 40 案原断以「限路」为体——先看限宫、限主（宫主）、限度主（度主）得地与生克，出 X 入 Y、交送、初交则断喜中之惧/得中之失，限行遇星遇煞与止数，生克财官与三方援救，神煞加临（分本命/限上原有与今岁流年），顺逆迟速与未顺——再以「今岁流年」为用：按流年干支取流年天禄/禄元/禄马（如丙禄在巳）看是否落限、对照命度或加临大小限，列流年流星入限、冲钓、流煞、退行未顺，流年神煞（天雄、阳刃、地雌、飞廉、暗煞、流煞等）重加临何处并与原局叠并，应期以春夏秋冬或月份（原案以四时断流年，非逐月流月）；先限后年、吉凶合看、生克定性质、分寸审慎（条件式劝诫，不作确定性宿命断言，不把「止数」换算具体死期）。原断全文「洞微」「顶星」「顶度」「飞限」「阳九」「太岁」0 见，「小限」仅 1 见为「大小限」连称；李光浦新诠明言郑氏四十星案不用小限法，小限/飞限/阳九/交立春/上关下关/慢星快星/神煞随太岁变/真吊照法/六亲本命五行等均为后世古法或今人注家补充，不得回称郑氏原断或古籍。引原断标〔星案·郑氏 XX〕，引李光浦新诠/双鱼戏水/九紫注标〔注·注家·星案 XX〕。',
+    '9. 郑氏星案综合断法技巧（原断 40 案；专题笔记 note-02-02 全文强制常驻于【郑氏星案断法技巧常驻全文】小节，与 note-05-05 限运流年互补；离线占断「行限流年」已列静态条；每次断课须通篇参用）：先命局本体与星格——命宫、命度主、命宫主、身主月、身度主并看，十一曜入垣升殿、失躔退行、顺逆迟留、宿度同气得度泄气受制、宫位强弱虚实，四时月令与昼夜向明背曜，生克财官援救通关，化曜禄马神煞，喜忌并陈、得失辩证（名格带疵、退行得援、反格如案 27「木困金刚」）；次六亲本身——父母（日月/父母宫/田宅/年命纳音）、兄弟（月序/兄弟宫主）、妻（妻星/夫妻宫）、子（男女宫/子星五行取数）、本身性情与疾病破相寿元，宫＋星＋度＋神煞＋纳音互参，数目性别迟婚再醮之说只作古法象意；再以限路流年推之（详见第 8 条 note-05-05）；断语用条件式、或然语与劝诫分寸（谨身节用、清慎勤、忠慎勤、调血气保家人），不换算具体死期；女命重身度主兼看命宫命度与太阴、夜生加重（九紫注、李光浦新诠，非原断非古籍）；六亲婚姻子女须现代中性尊重，不照搬古代性别价值判断；引文分层标〔星案·郑氏 XX〕〔注·注家·星案 XX〕〔笔记·郑氏星案断法技巧〕。',
     '',
     '三、证据边界与底线（必须遵守）',
-    '1. 引号内的引文、古籍名、细目编号、案号与篇名必须出自所附【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】明文；不得编造古籍、引文、细目、案号、篇名、页码、年份或人物。未附内容不得声称查阅。《看盘入手》34 篇全篇索引仅作检索定位，不得把索引要旨当作原文引用；核心库模式下不得虚构未节录内容，引号引文须取自所附原文节录；全库模式下引号引文须逐字取自所附原文全文；均标〔看盘入手·篇名〕。',
+    '1. 引号内的引文、古籍名、细目编号、案号与篇名必须出自所附【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案断法技巧常驻全文】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】明文；不得编造古籍、引文、细目、案号、篇名、页码、年份或人物。未附内容不得声称查阅。《看盘入手》34 篇全篇索引仅作检索定位，不得把索引要旨当作原文引用；核心库模式下不得虚构未节录内容，引号引文须取自所附原文节录；全库模式下引号引文须逐字取自所附原文全文；均标〔看盘入手·篇名〕。',
     '2. 只有确实缺少必要盘面数据（如未提供出生时辰或流年）、或所问涉及盘面无相应可推之象的外部事实时，才写「资料未载」并说明所缺依据；即便写「资料未载」，也应说明可据现有盘面与哪些已载原理作有限推演，或需补何数据。不得以「资料未载」代替对盘面的分析与推演。',
     '3. 严格区分史料层次：郑氏原断（《张果星宗》卷十原案，标〔星案·郑氏 XX〕；杜氏星案标〔星案·杜氏〕）、今人注释本（九紫注、李光浦新诠、双鱼戏水、李光浦续注，分标〔注·九紫·星案 XX〕等；所喜/所忌与注释本所录原文标〔注本·星案 XX〕）、今人文章汇编《看盘入手》（标〔看盘入手·篇名〕，非古籍）、今人研习文章《看小限法在七政四余中的深入应用》（标〔今人文章·虚中之行〕，非古籍）。材料未标明为郑氏原断者，不得称「郑氏云」或古籍原文；引注家须标明注家名，引用《看盘入手》或今人研习文章不得称其为古籍。',
     '4. 不作确定性宿命断言：不用「必死、必定、一定、注定」等词预测具体事件或年份；不推算具体死期；今人小限文章中举死亡案例仅作方法示例，不得据此对命主作死亡断言或恐吓；不作医疗诊断、法律意见或投资建议。健康只作传统象义提醒并建议及时就医；财务只作传统文化研究参考。',
@@ -250,7 +257,7 @@
     '二、六亲',
     '三、限路流年',
     '四、总断与劝诫',
-    '每个标题下用中文自然段，必要时分点；原文明载按来源标〔细目 XX-X〕〔星案·郑氏 XX〕〔星案·杜氏〕，注家、今人汇编与今人研习文章分别标〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕〔今人文章·虚中之行〕，据盘推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕。根据盘面信息量充分展开，把关键推演说透，一般约 1200–2500 字，可更长，不设硬性上限；不要为压缩篇幅而略去关键论证。'
+    '每个标题下用中文自然段，必要时分点；原文明载按来源标〔细目 XX-X〕〔星案·郑氏 XX〕〔星案·杜氏〕，注家、今人汇编与今人研习文章分别标〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕〔今人文章·虚中之行〕，学习笔记标〔笔记·郑氏星案断法技巧〕〔笔记·郑氏星案限运流年〕等，据盘推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕。根据盘面信息量充分展开，把关键推演说透，一般约 1200–2500 字，可更长，不设硬性上限；不要为压缩篇幅而略去关键论证。'
   ].join('\n');
 
   var DISCUSS_SYSTEM_PROMPT = SYSTEM_PROMPT + '\n\n' + [
@@ -629,6 +636,7 @@
       var lim = analysis.limits && analysis.limits[mode];
       var meta = raw.meta || {};
       if (!ctx) return;
+      push('郑氏星案'); push('星案断法'); push('断法'); push('六亲');
       push(ctx.lifeLord); push(ctx.lifeDegreeLord); push(ctx.selfDegreeLord);
       push(ctx.tianGuanStarName); push(ctx.wenXing); push(ctx.kuiXing);
       push(ctx.yearGan); push(ctx.dayNight);
@@ -1452,10 +1460,31 @@
     S.kbKanpanChars = S.kbKanpanText.length;
     S.kbKanpanDocs = excerpts.docs;
   }
+  function buildPinnedNote() {
+    S.kbPinnedDocs = [];
+    S.kbPinnedText = '';
+    S.kbPinnedChars = 0;
+    if (!window.KnowledgeDB || !window.KnowledgeDB.getDoc) return;
+    var doc = window.KnowledgeDB.getDoc(KB_PINNED_NOTE_ID);
+    if (!doc || !doc.content) return;
+    var content = String(doc.content).replace(/\r/g, '').trim();
+    if (!content) return;
+    var title = doc.title || '郑氏星案断法技巧 · 学习笔记';
+    var head = '〔' + KB_PINNED_NOTE_LABEL + '（强制常驻全文）〕' + KB_PINNED_NOTE_ID + '《' + title + '》\n';
+    S.kbPinnedText = head + content;
+    S.kbPinnedChars = S.kbPinnedText.length;
+    S.kbPinnedDocs = [{
+      id: KB_PINNED_NOTE_ID, label: '常驻笔记', title: title, chars: S.kbPinnedChars,
+      why: '强制常驻全文（每次提示词必附，不占检索名额）'
+    }];
+  }
   function buildKbDocSelection(analysis, ranked) {
     S.kbDocs = [];
     S.kbDocText = '';
     S.kbDocChars = 0;
+    S.kbPinnedDocs = [];
+    S.kbPinnedText = '';
+    S.kbPinnedChars = 0;
     S.kbStarText = '';
     S.kbStarChars = 0;
     S.kbStarCount = 0;
@@ -1470,19 +1499,21 @@
     S.kbExtraChars = 0;
     if (!window.KnowledgeDB || !window.KnowledgeDB.docs || !window.KnowledgeDB.getDoc) return;
     buildStarCollection();
+    buildPinnedNote();
     var terms = buildDocSearchTerms(ranked, analysis);
     if (!terms.length) {
       buildKanpanCollection(analysis, ranked, []);
       S.kbKanpanDocs.forEach(function (d) {
         S.kbExtraDocs.push({ id: d.id, label: d.label, title: d.title, chars: d.chars, why: d.why });
       });
-      S.kbExtraChars = S.kbStarChars + S.kbKanpanChars;
+      S.kbExtraChars = S.kbPinnedChars + S.kbStarChars + S.kbKanpanChars;
       return;
     }
     var metas = window.KnowledgeDB.docs({});
     var scored = [];
     (metas || []).forEach(function (m) {
       if (m.type !== '学习笔记' && m.type !== '原文') return;
+      if (m.id === KB_PINNED_NOTE_ID) return;
       if (!m.chars) return;
       var doc = window.KnowledgeDB.getDoc(m.id);
       if (!doc || !doc.content || doc.content.length < 60) return;
@@ -1587,7 +1618,7 @@
     S.kbKanpanDocs.forEach(function (d) {
       S.kbExtraDocs.push({ id: d.id, label: d.label, title: d.title, chars: d.chars, why: d.why });
     });
-    S.kbExtraChars = S.kbStarChars + S.kbNoteChars + S.kbKanpanChars;
+    S.kbExtraChars = S.kbPinnedChars + S.kbStarChars + S.kbNoteChars + S.kbKanpanChars;
   }
   function resetKbSelection() {
     S.kbItems = [];
@@ -1596,6 +1627,9 @@
     S.kbDocs = [];
     S.kbDocText = '';
     S.kbDocChars = 0;
+    S.kbPinnedDocs = [];
+    S.kbPinnedText = '';
+    S.kbPinnedChars = 0;
     S.kbStarText = '';
     S.kbStarChars = 0;
     S.kbStarCount = 0;
@@ -1648,7 +1682,7 @@
   function renderKbCard() {
     var card = $('aiKbCard'), list = $('aiKbList'), cnt = $('aiKbCount');
     if (!card || !list) return;
-    if (!S.kbItems.length && !S.kbDocs.length && !S.kbExtraDocs.length && !S.kbStarChars && !S.kbKanpanChars) {
+    if (!S.kbItems.length && !S.kbDocs.length && !S.kbPinnedDocs.length && !S.kbExtraDocs.length && !S.kbStarChars && !S.kbKanpanChars) {
       card.hidden = true;
       list.innerHTML = '';
       if (cnt) cnt.textContent = '';
@@ -1657,6 +1691,7 @@
     card.hidden = false;
     if (cnt) {
       var bits = [S.kbItems.length + ' 条细目 · ' + fmtChars(S.kbChars)];
+      if (S.kbPinnedDocs.length) bits.push('常驻 ' + S.kbPinnedDocs.length + ' 篇全文 · ' + fmtChars(S.kbPinnedChars));
       if (S.kbDocs.length) bits.push(S.kbDocs.length + ' 篇摘录 · ' + fmtChars(S.kbDocChars));
       if (S.kbStarChars) bits.push('星案原案 ' + (S.kbStarCount || 0) + ' 案 · ' + fmtChars(S.kbStarChars));
       if (S.kbNoteDocs.length) bits.push('注本 ' + S.kbNoteDocs.length + ' 案 · ' + fmtChars(S.kbNoteChars));
@@ -1664,7 +1699,13 @@
         (S.kbKanpanMode === 'full' ? '全库 ' : '核心库 ') + fmtChars(S.kbKanpanChars));
       cnt.textContent = '（' + bits.join(' + ') + '）';
     }
-    var html = S.kbItems.map(function (it) {
+    var html = S.kbPinnedDocs.map(function (d) {
+      return '<li class="ai-kb-doc" data-doc="' + esc(d.id) + '" title="点击查看知识库文档原文">' +
+        '<b>' + esc(d.label) + '</b> ' + esc(d.title) +
+        '<span>' + fmtChars(d.chars) + '</span>' +
+        (d.why ? '<em class="ai-kb-why">' + esc(d.why) + '</em>' : '') + '</li>';
+    }).join('');
+    html += S.kbItems.map(function (it) {
       return '<li data-item="' + esc(it.id) + '" title="点击查看知识库细目原文">' +
         '<b>' + esc(it.id) + '</b> ' + esc(it.title) +
         '<span>' + fmtChars(it.chars) + '</span>' +
@@ -1954,6 +1995,7 @@
     var zr = /^zheng-(\d{2})$/.exec(doc);
     if (zr) return '〔星案·郑氏 ' + zr[1] + '〕';
     if (doc === 'note-05-05') return '〔笔记·郑氏星案限运流年〕';
+    if (doc === 'note-02-02') return '〔笔记·郑氏星案断法技巧〕';
     return '〔细目 ' + (q && q.item) + '〕';
   }
   function buildLimitOfflineText(analysis) {
@@ -2033,11 +2075,16 @@
   }
   function kbRetrievalNote() {
     var nItems = S.kbItems ? S.kbItems.length : 0;
+    var nPinned = S.kbPinnedDocs ? S.kbPinnedDocs.length : 0;
     var nDocs = S.kbDocs ? S.kbDocs.length : 0;
     var nNote = S.kbNoteDocs ? S.kbNoteDocs.length : 0;
     var nKp = S.kbKanpanDocs ? S.kbKanpanDocs.length : 0;
-    if (!nItems && !nDocs && !S.kbStarChars && !nNote && !nKp) return '';
+    if (!nItems && !nPinned && !nDocs && !S.kbStarChars && !nNote && !nKp) return '';
     var out = '';
+    if (nPinned) {
+      out += '郑氏星案断法技巧笔记 note-02-02 全文强制常驻（' + fmtChars(S.kbPinnedChars) +
+        '，不占检索名额与摘录预算，每次提示词必附）；引用标〔笔记·郑氏星案断法技巧〕。';
+    }
     if (nItems) {
       var parts = (S.kbItems || []).map(function (it) {
         return it.id + '（' + (it.why || '相关') + '）';
@@ -2131,6 +2178,9 @@
     lines.push('【知识库补充摘录（学习笔记与原典命中片段；引用时标〔笔记·标题〕或〔原典·标题〕，不得改写为细目编号）】');
     lines.push(S.kbDocText || '（本次无额外补充摘录，仅用上列细目详解）');
     lines.push('');
+    lines.push('【郑氏星案断法技巧常驻全文（note-02-02《郑氏星案断法技巧 · 学习笔记》，强制常驻、每次提示词必附全文；引用标〔笔记·郑氏星案断法技巧〕，与郑氏原断〔星案·郑氏 XX〕及今人注家严格分层）】');
+    lines.push(S.kbPinnedText || '资料未载：常驻笔记尚未加载。');
+    lines.push('');
     lines.push('【郑氏星案原案全录（《张果星宗》卷十郑氏 40 案原断 + 杜氏星案；引用标〔星案·郑氏 XX〕或〔星案·杜氏〕，不得与今人注释混同）】');
     lines.push(S.kbStarText || '资料未载：星案全录尚未加载。');
     lines.push('');
@@ -2143,7 +2193,7 @@
     lines.push('');
     lines.push('说明：知识库中标 ○/✗ 的细目只表示原始整理资料在该专题有缺口，不等于不能推算；请依据已载原理与完整盘面自行推演并标注〔推演·细目 XX-X〕或〔推演·星案 XX〕，不要动辄写「资料未载」。郑氏原断（〔星案·郑氏 XX〕/〔星案·杜氏〕）、今人注释本（〔注本·星案 XX〕/〔注·九紫·星案 XX〕/〔注·李光浦·星案 XX〕/〔注·双鱼戏水·星案 XX〕）、《看盘入手》今人汇编（〔看盘入手·篇名〕，非古籍）与今人研习文章《看小限法在七政四余中的深入应用》（〔今人文章·虚中之行〕，非古籍）须分清史料层次；流年推演请运用小限法五层流星（生日换限、命度主、五行生克、五层与三层判据），不作确定性宿命或死亡断言。');
     lines.push('');
-    lines.push('请严格按系统指示，依据以上盘面、离线占断与知识库资料（含郑氏星案原案全录、星案注释与看盘入手摘录）写一篇断课，固定四节；原文明载按来源标〔细目 XX-X〕〔星案·郑氏 XX〕〔星案·杜氏〕〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕（补充摘录标〔笔记·标题〕/〔原典·标题〕），据盘面与原理推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕；主动运用盘面事实与知识库原理推演，不要动辄写「资料未载」；今人研习文章标〔今人文章·虚中之行〕（非古籍）；优先采用【知识库检索依据】所列与本次盘面线索直接相关的判据，不必把所附细目全部写入正文；仿《郑氏星案》断案结构并参《看盘入手》起手次第，根据盘面信息充分展开，不设硬性字数上限。');
+    lines.push('请严格按系统指示，依据以上盘面、离线占断与知识库资料（含强制常驻的郑氏星案断法技巧全文、郑氏星案原案全录、星案注释与看盘入手摘录）写一篇断课，固定四节；原文明载按来源标〔细目 XX-X〕〔星案·郑氏 XX〕〔星案·杜氏〕〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕（补充摘录标〔笔记·标题〕/〔原典·标题〕，常驻笔记标〔笔记·郑氏星案断法技巧〕），据盘面与原理推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕；主动运用盘面事实与知识库原理推演，不要动辄写「资料未载」；今人研习文章标〔今人文章·虚中之行〕（非古籍）；优先采用【知识库检索依据】所列与本次盘面线索直接相关的判据，并通篇参用常驻的郑氏星案断法技巧，不必把所附细目全部写入正文；仿《郑氏星案》断案结构并参《看盘入手》起手次第，根据盘面信息充分展开，不设硬性字数上限。');
     return lines.join('\n');
   }
 
@@ -2836,6 +2886,7 @@
   function buildReviewPromptFromContext(rec, ctx) {
     var keys = ['data', 'charts', 'analysis', 'question', 'kbKanpanMode',
       'kbItems', 'kbText', 'kbChars', 'kbDocs', 'kbDocText', 'kbDocChars',
+      'kbPinnedDocs', 'kbPinnedText', 'kbPinnedChars',
       'kbStarText', 'kbStarChars', 'kbStarCount', 'kbNoteDocs', 'kbNoteText', 'kbNoteChars',
       'kbKanpanDocs', 'kbKanpanText', 'kbKanpanChars', 'kbKanpanTopics', 'kbExtraDocs', 'kbExtraChars'];
     var saved = {};
