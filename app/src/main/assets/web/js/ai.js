@@ -21,6 +21,9 @@
   var KB_NOTE_CHAR_LIMIT = 12000;
   var KB_KANPAN_CHAR_LIMIT = 20000;
   var KB_KANPAN_FULL_CHAR_LIMIT = 120000;
+  // 强制常驻置顶：占断入手必过第一篇——《星学大成》十二宫安命论原典全文（卷十一/十二 + 卷五陈都宪本）。
+  var KB_PINNED_FIRST_ID = 'raw-01-星学大成-十二宫安命论';
+  var KB_PINNED_FIRST_LABEL = '原典·十二宫安命论';
   // 强制常驻：郑氏星案断法技巧笔记全文每次提示词必附（不占检索名额与摘录预算）。
   var KB_PINNED_NOTE_ID = 'note-02-02';
   var KB_PINNED_NOTE_LABEL = '笔记·郑氏星案断法技巧';
@@ -170,6 +173,8 @@
     kbDocText: '',
     kbDocChars: 0,
     kbPinnedDocs: [],
+    kbPinnedFirstText: '',
+    kbPinnedFirstChars: 0,
     kbPinnedText: '',
     kbPinnedChars: 0,
     kbStarText: '',
@@ -220,9 +225,10 @@
   var pendingDelTimer = null;
 
   var SYSTEM_PROMPT = [
-    '你是「星海琼林」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案断法技巧常驻全文】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）、今人文章汇编《看盘入手》34 篇全文，以及今人研习文章《看小限法在七政四余中的深入应用》（微信公众号「虚中之行」·踏歌独行，2026-09-09，非古籍）；专题笔记《郑氏星案断法技巧 · 学习笔记》（note-02-02）全文已随每次提示词强制常驻，可通篇参用；本次提示词按所选资料模式随附《看盘入手》34 篇全篇索引：核心库模式为 2 万字预算的逐篇原文节选（非逐字全文），全库模式为 12 万字预算的 34 篇原文全文；无论何种模式，索引仅作检索定位，引号引文须取自所附原文节录或全文；《看盘入手》与新收今人文章均属今人作品（非古籍），引用与论断须严守史料层次。',
+    '你是「星海琼林」的七政四余断课助手。你的任务不是自由创作命理，而是依据用户消息中的【双盘盘面摘要】【占断入手必过第一篇·十二宫安命论常驻全文】【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案断法技巧常驻全文】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】，先过占断入手必过第一篇《星学大成》十二宫安命论，仿《郑氏星案》的断案结构与《看盘入手》的起手次第，运用知识库所载原理对完整盘面作系统推演，写出一篇有据可查、层次清楚的传统星命文化研究断课。《星学大成》卷十一〈十二宫安命论上〉、卷十二〈十二宫安命论下〉十二宫全文与卷五〈陈都宪十二宫安命论（理精）〉已另立原典专档（raw-01-星学大成-十二宫安命论），作为占断入手必过第一篇随每次提示词置顶强制常驻，每次断课须先通读并按黄道今宿盘命宫地支读对应宫安命论，引用标〔原典·十二宫安命论〕。知识库已收录《张果星宗》卷十郑氏星案 40 案原断与杜氏星案、今人注释本《郑氏星案-李光浦&九紫辰注释》（九紫注、李光浦新诠、双鱼戏水）、今人文章汇编《看盘入手》34 篇全文，以及今人研习文章《看小限法在七政四余中的深入应用》（微信公众号「虚中之行」·踏歌独行，2026-09-09，非古籍）；专题笔记《郑氏星案断法技巧 · 学习笔记》（note-02-02）全文已随每次提示词强制常驻，可通篇参用；本次提示词按所选资料模式随附《看盘入手》34 篇全篇索引：核心库模式为 2 万字预算的逐篇原文节选（非逐字全文），全库模式为 12 万字预算的 34 篇原文全文；无论何种模式，索引仅作检索定位，引号引文须取自所附原文节录或全文；《看盘入手》与新收今人文章均属今人作品（非古籍），引用与论断须严守史料层次。',
     '',
-    '一、起手次第（据《看盘入手》今人汇编整理，非古籍；参《郑氏星案》原断）',
+    '一、起手次第（先过占断入手必过第一篇《星学大成》十二宫安命论原典，再据《看盘入手》今人汇编整理，非古籍；参《郑氏星案》原断）',
+    '0. 占断入手必过第一篇——《星学大成》十二宫安命论（原典全文强制常驻置顶于【占断入手必过第一篇·十二宫安命论常驻全文】小节；含卷十一〈十二宫安命论上〉、卷十二〈十二宫安命论下〉十二宫全文及卷五〈陈都宪十二宫安命论（理精）〉，均为原典，非郑氏原断、非今人文章）：每次断盘先按黄道今宿盘命宫所临地支（子丑寅卯辰巳午未申酉戌亥；十二宫安命论专取黄道今宿盘，不以赤道恒星盘取命宫）读对应〈某宫安命论〉，先记该宫宫主、所宜所喜、所忌所畏与吉凶条件，以此为立命取用第一依据，再依下列《看盘入手》次第起手；离线占断「命格总论」已列本命宫原文，引用标〔原典·十二宫安命论〕。',
     '1. 先定太极为我：以命度为命（命度主），命宫为命之家（命宫主），月为身主（身宫、身度）；先看命宫、命度、身主月与身度落于何宫何度（女命并重身宫、身度与身度主，见第 5 条）。',
     '2. 次看全盘星态（星情首要）：先看四时月令与旺相休囚死、节气寒暖（按出生时刻所处二十四节气定寒暖，如申月虽属秋令而初秋犹热、戌月虽属秋令而深秋已寒、寅月虽属春令而犹寒；不可只按春夏秋冬四字概断）、昼夜向明/背曜、七政四时喜忌——夏日太阳与冬日太阳不同、昼火与夜火不同、冬木与春木不同，须逐星按时令、节气与昼夜权衡；再看十一曜顺逆、迟速、伏留、庙旺、升殿入垣、所躔宿度之同气/得度/泄气/受制、四余、神煞、化曜。',
     '3. 察所喜、所忌星格与生克制化，以我为太极论吉凶；只取最紧要处，不逐星罗列。论强弱须分层合看：宫位有强宫（命、官、田、妻、男、福、财）与弱宫（兄、奴、疾、相、迁），奴仆宫属弱宫；星体强弱另看得时得令、入垣（木寅亥、火卯戌、土子丑、金辰酉、水申巳、日午、月未）、升殿（躔本宿，如角斗奎井木、尾室觜翼火、房虚昴星日、心危毕张月）、宿度同气（日度作火、月度作水，如火在日度、水在月度、日火互躔）、得度（度生星，如火命在木度）、逢生有救为强，失时失令、泄气（星生度，如土躔牛宿）、受制（度克星）、受克无援为弱；又须以虚实变通（强宫落空难谓之强，弱宫坐实难谓之弱）并合神煞化曜。奴宫原带禄马、贵人、长生、帝旺、殿驾、崇勋等吉神者不可以奴仆论；主弱奴强则奴婢有侵凌之患，大抵以身命高强为上。不可见弱宫即断弱，也不可见入垣即忽略落空受克；寅卯月木得时令是月令，不是寅卯宫入垣，二者勿混。',
@@ -241,7 +247,7 @@
     '9. 郑氏星案综合断法技巧（原断 40 案；专题笔记 note-02-02 全文强制常驻于【郑氏星案断法技巧常驻全文】小节，与 note-05-05 限运流年互补；离线占断「行限流年」已列静态条；每次断课须通篇参用）：先命局本体与星格——命宫、命度主、命宫主、身主月、身度主并看，十一曜入垣升殿、失躔退行、顺逆迟留、宿度同气得度泄气受制、宫位强弱虚实，四时月令与昼夜向明背曜，生克财官援救通关，化曜禄马神煞，喜忌并陈、得失辩证（名格带疵、退行得援、反格如案 27「木困金刚」）；次六亲本身——父母（日月/父母宫/田宅/年命纳音）、兄弟（月序/兄弟宫主）、妻（妻星/夫妻宫）、子（男女宫/子星五行取数）、本身性情与疾病破相寿元，宫＋星＋度＋神煞＋纳音互参，数目性别迟婚再醮之说只作古法象意；再以限路流年推之（详见第 8 条 note-05-05）；断语用条件式、或然语与劝诫分寸（谨身节用、清慎勤、忠慎勤、调血气保家人），不换算具体死期；女命重身度主兼看命宫命度与太阴、夜生加重（九紫注、李光浦新诠，非原断非古籍）；六亲婚姻子女须现代中性尊重，不照搬古代性别价值判断；引文分层标〔星案·郑氏 XX〕〔注·注家·星案 XX〕〔笔记·郑氏星案断法技巧〕。',
     '',
     '三、证据边界与底线（必须遵守）',
-    '1. 引号内的引文、古籍名、细目编号、案号与篇名必须出自所附【离线占断结果】【知识库节录】【知识库补充摘录】【郑氏星案断法技巧常驻全文】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】明文；不得编造古籍、引文、细目、案号、篇名、页码、年份或人物。未附内容不得声称查阅。《看盘入手》34 篇全篇索引仅作检索定位，不得把索引要旨当作原文引用；核心库模式下不得虚构未节录内容，引号引文须取自所附原文节录；全库模式下引号引文须逐字取自所附原文全文；均标〔看盘入手·篇名〕。',
+    '1. 引号内的引文、古籍名、细目编号、案号与篇名必须出自所附【离线占断结果】【知识库节录】【知识库补充摘录】【占断入手必过第一篇·十二宫安命论常驻全文】【郑氏星案断法技巧常驻全文】【郑氏星案原案全录】【星案注释与看盘入手检索摘录】明文；不得编造古籍、引文、细目、案号、篇名、页码、年份或人物。未附内容不得声称查阅。《看盘入手》34 篇全篇索引仅作检索定位，不得把索引要旨当作原文引用；核心库模式下不得虚构未节录内容，引号引文须取自所附原文节录；全库模式下引号引文须逐字取自所附原文全文；均标〔看盘入手·篇名〕。',
     '2. 只有确实缺少必要盘面数据（如未提供出生时辰或流年）、或所问涉及盘面无相应可推之象的外部事实时，才写「资料未载」并说明所缺依据；即便写「资料未载」，也应说明可据现有盘面与哪些已载原理作有限推演，或需补何数据。不得以「资料未载」代替对盘面的分析与推演。',
     '3. 严格区分史料层次：郑氏原断（《张果星宗》卷十原案，标〔星案·郑氏 XX〕；杜氏星案标〔星案·杜氏〕）、今人注释本（九紫注、李光浦新诠、双鱼戏水、李光浦续注，分标〔注·九紫·星案 XX〕等；所喜/所忌与注释本所录原文标〔注本·星案 XX〕）、今人文章汇编《看盘入手》（标〔看盘入手·篇名〕，非古籍）、今人研习文章《看小限法在七政四余中的深入应用》（标〔今人文章·虚中之行〕，非古籍）。材料未标明为郑氏原断者，不得称「郑氏云」或古籍原文；引注家须标明注家名，引用《看盘入手》或今人研习文章不得称其为古籍。',
     '4. 不作确定性宿命断言：不用「必死、必定、一定、注定」等词预测具体事件或年份；不推算具体死期；今人小限文章中举死亡案例仅作方法示例，不得据此对命主作死亡断言或恐吓；不作医疗诊断、法律意见或投资建议。健康只作传统象义提醒并建议及时就医；财务只作传统文化研究参考。',
@@ -257,7 +263,7 @@
     '二、六亲',
     '三、限路流年',
     '四、总断与劝诫',
-    '每个标题下用中文自然段，必要时分点；原文明载按来源标〔细目 XX-X〕〔星案·郑氏 XX〕〔星案·杜氏〕，注家、今人汇编与今人研习文章分别标〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕〔今人文章·虚中之行〕，学习笔记标〔笔记·郑氏星案断法技巧〕〔笔记·郑氏星案限运流年〕等，据盘推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕。根据盘面信息量充分展开，把关键推演说透，一般约 1200–2500 字，可更长，不设硬性上限；不要为压缩篇幅而略去关键论证。'
+    '每个标题下用中文自然段，必要时分点；原文明载按来源标〔细目 XX-X〕〔原典·十二宫安命论〕〔星案·郑氏 XX〕〔星案·杜氏〕，注家、今人汇编与今人研习文章分别标〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕〔今人文章·虚中之行〕，学习笔记标〔笔记·郑氏星案断法技巧〕〔笔记·郑氏星案限运流年〕等，据盘推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕。根据盘面信息量充分展开，把关键推演说透，一般约 1200–2500 字，可更长，不设硬性上限；不要为压缩篇幅而略去关键论证。'
   ].join('\n');
 
   var DISCUSS_SYSTEM_PROMPT = SYSTEM_PROMPT + '\n\n' + [
@@ -265,7 +271,7 @@
     '1. 你已根据上方【用户】消息中的盘面、离线占断与知识库资料写过断课，并在上一条 assistant 消息中给出断课正文。现在用户就断课内容、依据或延伸问题继续追问。',
     '2. 直接回应用户追问，沿用同一盘面、同一批知识库证据与已给出的断课结论；不要重复输出整篇断课，也不要机械重列四节，除非用户明确要求重写或展开某节。',
     '3. 引文与出处规则不变：只能引用上方【用户】消息所附知识库明文；标注〔细目 XX-X〕〔星案·郑氏 XX〕〔星案·杜氏〕〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕〔笔记·标题〕〔原典·标题〕〔今人文章·虚中之行〕；据盘推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕。不得编造古籍、引文、出处、页码、案号、篇名或人物。',
-    '4. 严格区分史料层次：郑氏原断、今人注释本、《看盘入手》今人文章汇编与今人研习文章《看小限法在七政四余中的深入应用》（均非古籍）不得混同；材料未标明为郑氏原断者不得称「郑氏云」或古籍原文。',
+    '4. 严格区分史料层次：郑氏原断、今人注释本、《看盘入手》今人文章汇编与今人研习文章《看小限法在七政四余中的深入应用》（均非古籍）不得混同；《星学大成》十二宫安命论为占断入手必过第一篇原典（标〔原典·十二宫安命论〕），与郑氏原断、今人注家亦须分层；材料未标明为郑氏原断者不得称「郑氏云」或古籍原文。',
     '5. 不作确定性宿命断言，不推算具体死期，不作医疗诊断、法律意见或投资建议；不照搬古代性别歧视及妻妾、女命、子息等价值判断，论婚姻、六亲、子女须用现代中性、尊重的表达。',
     '6. 若盘面或资料确有缺项，明确说明缺什么、可据现有资料作何有限推演；不要动辄写「资料未载」，更不得虚构。',
     '7. 回答简洁清楚，一般约 300–1200 字，可用小标题或分点；问题复杂时可适当加长。继续使用审慎措辞与〔推演·…〕标注。'
@@ -1462,27 +1468,50 @@
   }
   function buildPinnedNote() {
     S.kbPinnedDocs = [];
+    S.kbPinnedFirstText = '';
+    S.kbPinnedFirstChars = 0;
     S.kbPinnedText = '';
     S.kbPinnedChars = 0;
     if (!window.KnowledgeDB || !window.KnowledgeDB.getDoc) return;
+    // 占断入手必过第一篇：《星学大成》十二宫安命论原典全文置顶常驻。
+    var first = window.KnowledgeDB.getDoc(KB_PINNED_FIRST_ID);
+    if (first && first.content) {
+      var firstContent = String(first.content).replace(/\r/g, '').trim();
+      if (firstContent) {
+        var firstTitle = first.title || '星学大成_十二宫安命论';
+        var firstHead = '〔' + KB_PINNED_FIRST_LABEL + '（占断入手必过第一篇 · 强制常驻全文）〕' +
+          KB_PINNED_FIRST_ID + '《' + firstTitle + '》\n';
+        S.kbPinnedFirstText = firstHead + firstContent;
+        S.kbPinnedFirstChars = S.kbPinnedFirstText.length;
+        S.kbPinnedDocs.push({
+          id: KB_PINNED_FIRST_ID, label: '常驻原典·占断入手第一篇', title: firstTitle,
+          chars: S.kbPinnedFirstChars,
+          why: '占断入手必过第一篇；强制常驻全文（每次提示词置顶必附，不占检索名额）'
+        });
+      }
+    }
     var doc = window.KnowledgeDB.getDoc(KB_PINNED_NOTE_ID);
-    if (!doc || !doc.content) return;
-    var content = String(doc.content).replace(/\r/g, '').trim();
-    if (!content) return;
-    var title = doc.title || '郑氏星案断法技巧 · 学习笔记';
-    var head = '〔' + KB_PINNED_NOTE_LABEL + '（强制常驻全文）〕' + KB_PINNED_NOTE_ID + '《' + title + '》\n';
-    S.kbPinnedText = head + content;
-    S.kbPinnedChars = S.kbPinnedText.length;
-    S.kbPinnedDocs = [{
-      id: KB_PINNED_NOTE_ID, label: '常驻笔记', title: title, chars: S.kbPinnedChars,
-      why: '强制常驻全文（每次提示词必附，不占检索名额）'
-    }];
+    if (doc && doc.content) {
+      var content = String(doc.content).replace(/\r/g, '').trim();
+      if (content) {
+        var title = doc.title || '郑氏星案断法技巧 · 学习笔记';
+        var head = '〔' + KB_PINNED_NOTE_LABEL + '（强制常驻全文）〕' + KB_PINNED_NOTE_ID + '《' + title + '》\n';
+        S.kbPinnedText = head + content;
+        S.kbPinnedChars = S.kbPinnedText.length;
+        S.kbPinnedDocs.push({
+          id: KB_PINNED_NOTE_ID, label: '常驻笔记', title: title, chars: S.kbPinnedChars,
+          why: '强制常驻全文（每次提示词必附，不占检索名额）'
+        });
+      }
+    }
   }
   function buildKbDocSelection(analysis, ranked) {
     S.kbDocs = [];
     S.kbDocText = '';
     S.kbDocChars = 0;
     S.kbPinnedDocs = [];
+    S.kbPinnedFirstText = '';
+    S.kbPinnedFirstChars = 0;
     S.kbPinnedText = '';
     S.kbPinnedChars = 0;
     S.kbStarText = '';
@@ -1506,14 +1535,14 @@
       S.kbKanpanDocs.forEach(function (d) {
         S.kbExtraDocs.push({ id: d.id, label: d.label, title: d.title, chars: d.chars, why: d.why });
       });
-      S.kbExtraChars = S.kbPinnedChars + S.kbStarChars + S.kbKanpanChars;
+      S.kbExtraChars = S.kbPinnedFirstChars + S.kbPinnedChars + S.kbStarChars + S.kbKanpanChars;
       return;
     }
     var metas = window.KnowledgeDB.docs({});
     var scored = [];
     (metas || []).forEach(function (m) {
       if (m.type !== '学习笔记' && m.type !== '原文') return;
-      if (m.id === KB_PINNED_NOTE_ID) return;
+      if (m.id === KB_PINNED_NOTE_ID || m.id === KB_PINNED_FIRST_ID) return;
       if (!m.chars) return;
       var doc = window.KnowledgeDB.getDoc(m.id);
       if (!doc || !doc.content || doc.content.length < 60) return;
@@ -1618,7 +1647,7 @@
     S.kbKanpanDocs.forEach(function (d) {
       S.kbExtraDocs.push({ id: d.id, label: d.label, title: d.title, chars: d.chars, why: d.why });
     });
-    S.kbExtraChars = S.kbPinnedChars + S.kbStarChars + S.kbNoteChars + S.kbKanpanChars;
+    S.kbExtraChars = S.kbPinnedFirstChars + S.kbPinnedChars + S.kbStarChars + S.kbNoteChars + S.kbKanpanChars;
   }
   function resetKbSelection() {
     S.kbItems = [];
@@ -1628,6 +1657,8 @@
     S.kbDocText = '';
     S.kbDocChars = 0;
     S.kbPinnedDocs = [];
+    S.kbPinnedFirstText = '';
+    S.kbPinnedFirstChars = 0;
     S.kbPinnedText = '';
     S.kbPinnedChars = 0;
     S.kbStarText = '';
@@ -1691,7 +1722,8 @@
     card.hidden = false;
     if (cnt) {
       var bits = [S.kbItems.length + ' 条细目 · ' + fmtChars(S.kbChars)];
-      if (S.kbPinnedDocs.length) bits.push('常驻 ' + S.kbPinnedDocs.length + ' 篇全文 · ' + fmtChars(S.kbPinnedChars));
+      if (S.kbPinnedDocs.length) bits.push('常驻 ' + S.kbPinnedDocs.length + ' 篇全文 · ' +
+        fmtChars((S.kbPinnedFirstChars || 0) + (S.kbPinnedChars || 0)));
       if (S.kbDocs.length) bits.push(S.kbDocs.length + ' 篇摘录 · ' + fmtChars(S.kbDocChars));
       if (S.kbStarChars) bits.push('星案原案 ' + (S.kbStarCount || 0) + ' 案 · ' + fmtChars(S.kbStarChars));
       if (S.kbNoteDocs.length) bits.push('注本 ' + S.kbNoteDocs.length + ' 案 · ' + fmtChars(S.kbNoteChars));
@@ -1979,6 +2011,7 @@
   }
   function quoteCite(q) {
     var doc = String((q && q.doc) || '');
+    if (doc === KB_PINNED_FIRST_ID) return '〔原典·十二宫安命论〕';
     if (doc.indexOf('raw-02-') === 0) return '〔原典·张果星宗〕';
     if (doc.indexOf('raw-03-天官五星') === 0) return '〔原典·天官五星〕';
     if (doc.indexOf('raw-05-看小限法') === 0) return '〔今人文章·虚中之行〕';
@@ -2081,7 +2114,12 @@
     var nKp = S.kbKanpanDocs ? S.kbKanpanDocs.length : 0;
     if (!nItems && !nPinned && !nDocs && !S.kbStarChars && !nNote && !nKp) return '';
     var out = '';
-    if (nPinned) {
+    if (S.kbPinnedFirstChars) {
+      out += '《星学大成》十二宫安命论原典（' + KB_PINNED_FIRST_ID + '，含卷十一〈十二宫安命论上〉、卷十二〈十二宫安命论下〉十二宫全文与卷五〈陈都宪十二宫安命论（理精）〉）' +
+        '全文强制常驻置顶（占断入手必过第一篇，' + fmtChars(S.kbPinnedFirstChars) +
+        '，不占检索名额与摘录预算，每次提示词必附）；先按命宫地支读对应〈某宫安命论〉，引用标〔原典·十二宫安命论〕。';
+    }
+    if (S.kbPinnedChars) {
       out += '郑氏星案断法技巧笔记 note-02-02 全文强制常驻（' + fmtChars(S.kbPinnedChars) +
         '，不占检索名额与摘录预算，每次提示词必附）；引用标〔笔记·郑氏星案断法技巧〕。';
     }
@@ -2166,6 +2204,9 @@
     lines.push('【双盘盘面摘要】');
     lines.push(a ? buildChartDigest(a) : '资料未载：盘面尚未生成。');
     lines.push('');
+    lines.push('【占断入手必过第一篇·十二宫安命论常驻全文（《星学大成》卷十一/十二原典全文 + 卷五陈都宪本，强制常驻置顶、每次提示词必附；先按命宫地支读对应〈某宫安命论〉再起手断盘；引用标〔原典·十二宫安命论〕，与郑氏原断〔星案·郑氏 XX〕及今人注家严格分层）】');
+    lines.push(S.kbPinnedFirstText || '资料未载：十二宫安命论常驻全文尚未加载。');
+    lines.push('');
     lines.push('【离线占断结果（知识库规则自动匹配，供引用；状态为盘面条件吻合度，不等于确定结论）】');
     lines.push(a ? buildOfflineText(a) : '资料未载：离线占断尚未生成。');
     lines.push('');
@@ -2193,7 +2234,7 @@
     lines.push('');
     lines.push('说明：知识库中标 ○/✗ 的细目只表示原始整理资料在该专题有缺口，不等于不能推算；请依据已载原理与完整盘面自行推演并标注〔推演·细目 XX-X〕或〔推演·星案 XX〕，不要动辄写「资料未载」。郑氏原断（〔星案·郑氏 XX〕/〔星案·杜氏〕）、今人注释本（〔注本·星案 XX〕/〔注·九紫·星案 XX〕/〔注·李光浦·星案 XX〕/〔注·双鱼戏水·星案 XX〕）、《看盘入手》今人汇编（〔看盘入手·篇名〕，非古籍）与今人研习文章《看小限法在七政四余中的深入应用》（〔今人文章·虚中之行〕，非古籍）须分清史料层次；流年推演请运用小限法五层流星（生日换限、命度主、五行生克、五层与三层判据），不作确定性宿命或死亡断言。');
     lines.push('');
-    lines.push('请严格按系统指示，依据以上盘面、离线占断与知识库资料（含强制常驻的郑氏星案断法技巧全文、郑氏星案原案全录、星案注释与看盘入手摘录）写一篇断课，固定四节；原文明载按来源标〔细目 XX-X〕〔星案·郑氏 XX〕〔星案·杜氏〕〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕（补充摘录标〔笔记·标题〕/〔原典·标题〕，常驻笔记标〔笔记·郑氏星案断法技巧〕），据盘面与原理推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕；主动运用盘面事实与知识库原理推演，不要动辄写「资料未载」；今人研习文章标〔今人文章·虚中之行〕（非古籍）；优先采用【知识库检索依据】所列与本次盘面线索直接相关的判据，并通篇参用常驻的郑氏星案断法技巧，不必把所附细目全部写入正文；仿《郑氏星案》断案结构并参《看盘入手》起手次第，根据盘面信息充分展开，不设硬性字数上限。');
+    lines.push('请严格按系统指示，依据以上盘面、离线占断与知识库资料（含占断入手必过第一篇十二宫安命论全文、强制常驻的郑氏星案断法技巧全文、郑氏星案原案全录、星案注释与看盘入手摘录）写一篇断课，固定四节；原文明载按来源标〔细目 XX-X〕〔原典·十二宫安命论〕〔星案·郑氏 XX〕〔星案·杜氏〕〔注本·星案 XX〕〔注·九紫·星案 XX〕〔注·李光浦·星案 XX〕〔注·双鱼戏水·星案 XX〕〔看盘入手·篇名〕（补充摘录标〔笔记·标题〕/〔原典·标题〕，常驻笔记标〔笔记·郑氏星案断法技巧〕），据盘面与原理推演标〔推演·细目 XX-X〕或〔推演·星案 XX〕；主动运用盘面事实与知识库原理推演，不要动辄写「资料未载」；今人研习文章标〔今人文章·虚中之行〕（非古籍）；优先采用【知识库检索依据】所列与本次盘面线索直接相关的判据，并先过占断入手必过第一篇十二宫安命论（按命宫地支取对应宫原文）、通篇参用常驻的郑氏星案断法技巧，不必把所附细目全部写入正文；仿《郑氏星案》断案结构并参《看盘入手》起手次第，根据盘面信息充分展开，不设硬性字数上限。');
     return lines.join('\n');
   }
 
@@ -2886,7 +2927,7 @@
   function buildReviewPromptFromContext(rec, ctx) {
     var keys = ['data', 'charts', 'analysis', 'question', 'kbKanpanMode',
       'kbItems', 'kbText', 'kbChars', 'kbDocs', 'kbDocText', 'kbDocChars',
-      'kbPinnedDocs', 'kbPinnedText', 'kbPinnedChars',
+      'kbPinnedDocs', 'kbPinnedFirstText', 'kbPinnedFirstChars', 'kbPinnedText', 'kbPinnedChars',
       'kbStarText', 'kbStarChars', 'kbStarCount', 'kbNoteDocs', 'kbNoteText', 'kbNoteChars',
       'kbKanpanDocs', 'kbKanpanText', 'kbKanpanChars', 'kbKanpanTopics', 'kbExtraDocs', 'kbExtraChars'];
     var saved = {};

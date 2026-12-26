@@ -31,6 +31,7 @@
   var DOC_KANPAN_QIANGRUO = '七政四余理法篇——论强弱';
   var DOC_KANPAN_NUPU = '七政四余之入手篇——论十二宫所守拱照活变看法';
   var DOC_XIAOXIAN_ARTICLE = 'raw-05-看小限法在七政四余中的深入应用-虚中之行';
+  var DOC_ANMING = 'raw-01-星学大成-十二宫安命论';
   var OPP = {
     '子': '午', '午': '子', '丑': '未', '未': '丑', '寅': '申', '申': '寅',
     '卯': '酉', '酉': '卯', '辰': '戌', '戌': '辰', '巳': '亥', '亥': '巳'
@@ -1404,6 +1405,187 @@
 
   // ---------- rules ----------
   var RULES = starmoodRules().concat([
+    // ===== 占断入手必过第一篇：《星学大成》十二宫安命论（按命宫地支取本宫原文；原典） =====
+    {
+      id: 'anming-zi', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·子宫安命论（《星学大成》）',
+      quotes: [
+        q('子乃土旺地，命坐此，土为主。', '02-1', DOC_ANMING),
+        q('此宫土喜火、罗，又为官星。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '子') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临子：占断入手必过第一篇先读〈子宫安命论〉——子乃土旺地，以土为主；此宫土喜火、罗，又为官星；女虚二宿昼夜以土论，危度夜生从月取用（依弦望）。'
+        };
+      }
+    },
+    {
+      id: 'anming-chou', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·丑宫安命论（《星学大成》）',
+      quotes: [
+        q('丑与子合，故以土为主。虽主相同，然取用体局与子宫别。', '02-1', DOC_ANMING),
+        q('所忌者太阳、木、气；所喜者金、火、罗。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '丑') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临丑：占断入手必过第一篇先读〈丑宫命〉——丑与子合，以土为主；所忌者太阳、木、气，所喜者金、火、罗。'
+        };
+      }
+    },
+    {
+      id: 'anming-yin', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·寅宫安命论（《星学大成》）',
+      quotes: [
+        q('寅宫属木，独阳不生木。', '02-1', DOC_ANMING),
+        q('水为官星，昼夜有用。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '寅') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临寅：占断入手必过第一篇先读〈寅宫命〉——寅宫属木，独阳不生木；金为忌害，水为官星，昼夜有用。'
+        };
+      }
+    },
+    {
+      id: 'anming-mao', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·卯宫安命论（《星学大成》）',
+      quotes: [
+        q('卯与戌合，故为火命。', '02-1', DOC_ANMING),
+        q('以太阳为官主，以水为忌难。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '卯') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临卯：占断入手必过第一篇先读〈卯宫命〉——卯与戌合，故为火命；以太阳为官主，以水为忌难。'
+        };
+      }
+    },
+    {
+      id: 'anming-chen', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·辰宫安命论（《星学大成》）',
+      quotes: [
+        q('辰与酉合，金为主。', '02-1', DOC_ANMING),
+        q('此宫立命，以太阴为官禄主，以火、土为田财主，昼生，以土、水、木为三限主。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '辰') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临辰：占断入手必过第一篇先读〈辰宫命〉——辰与酉合，金为主；此宫立命，以太阴为官禄主，以火、土为田财主。'
+        };
+      }
+    },
+    {
+      id: 'anming-si', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·巳宫安命论（《星学大成》）',
+      quotes: [
+        q('巳宫属水，此宫安命，谓之诸不入局，亦谓之借局。', '02-1', DOC_ANMING),
+        q('以火为难，以土为忌。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '巳') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临巳：占断入手必过第一篇先读〈巳宫命〉——巳宫属水，此宫安命谓之诸不入局，亦谓之借局；以火为难，以土为忌。'
+        };
+      }
+    },
+    {
+      id: 'anming-wu', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·午宫安命论（《星学大成》）',
+      quotes: [
+        q('午为离明之地，四正之宫。', '02-1', DOC_ANMING),
+        q('以日为主，金、水为官福，财帛以木为难。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '午') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临午：占断入手必过第一篇先读〈午宫命〉——午为离明之地，四正之宫；以日为主，金、水为官福，财帛以木为难。'
+        };
+      }
+    },
+    {
+      id: 'anming-wei', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·未宫安命论（《星学大成》）',
+      quotes: [
+        q('巨蟹属太阴，命坐于此，乃四墓之地。', '02-1', DOC_ANMING),
+        q('火为官星，金为福德，太阳为财，土为难星，月为金、火，皆同功一体，夜生用之。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '未') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临未：占断入手必过第一篇先读〈未宫论〉——巨蟹属太阴，命坐于此，乃四墓之地；所重者太阴乃身主，火为官星，金为福德，太阳为财，土为难星。'
+        };
+      }
+    },
+    {
+      id: 'anming-shen', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·申宫安命论（《星学大成》）',
+      quotes: [
+        q('申乃水垣，以水为先。', '02-1', DOC_ANMING),
+        q('以木为官星，以月为财帛，以水为田宅，以火为福德，以土为难。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '申') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临申：占断入手必过第一篇先读〈申宫命〉——申乃水垣，以水为先；以木为官星，以月为财帛，以水为田宅，以火为福德，以土为难。'
+        };
+      }
+    },
+    {
+      id: 'anming-you', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·酉宫安命论（《星学大成》）',
+      quotes: [
+        q('酉宫坐命，以反吟为体。', '02-1', DOC_ANMING),
+        q('立命忌火、罗，喜土、计。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '酉') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临酉：占断入手必过第一篇先读〈酉宫命〉——酉宫坐命，以反吟为体；立命忌火、罗，喜土、计。'
+        };
+      }
+    },
+    {
+      id: 'anming-xu', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·戌宫安命论（《星学大成》）',
+      quotes: [
+        q('戍以火为主，以六合为体。', '02-1', DOC_ANMING),
+        q('戌宫以日、木、土为三限，以土为官主，金、月为田、财星。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '戌') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临戌：占断入手必过第一篇先读〈戌宫命〉——戍以火为主，以六合为体；以日、木、土为三限，以土为官主，金、月为田、财星。'
+        };
+      }
+    },
+    {
+      id: 'anming-hai', basis: 'tropical', aspect: 'ming', kind: 'fact',
+      title: '占断入手第一篇·亥宫安命论（《星学大成》）',
+      quotes: [
+        q('亥以木为主，此宫以三合为体，故满盘上下，皆三合局。', '02-1', DOC_ANMING),
+        q('以水、火为田、财，木为官禄，以金为难。', '02-1', DOC_ANMING)
+      ],
+      match: function (ctx) {
+        if (ctx.lifeBranch !== '亥') return null;
+        return {
+          status: 'fact',
+          detail: '命宫临亥：占断入手必过第一篇先读〈亥宫命〉——亥以木为主，此宫以三合为体；以木为官禄，以金为难。'
+        };
+      }
+    },
     // ===== 命格总论 =====
     {
       id: 'ming-method', basis: 'sidereal', aspect: 'ming', kind: 'fact', title: '立命三主',
@@ -2948,6 +3130,7 @@
   }
   function rawDocLabel(doc) {
     doc = String(doc || '');
+    if (doc === DOC_ANMING) return '原典《星学大成》十二宫安命论';
     if (doc.indexOf('raw-02-') === 0) return '原典《张果星宗》';
     if (doc.indexOf('raw-03-天官五星') === 0) return '原典《天官五星》';
     if (doc.indexOf('raw-05-看小限法') === 0) return '今人研习文章·虚中之行（非古籍）';
