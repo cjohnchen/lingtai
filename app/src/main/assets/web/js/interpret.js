@@ -37,6 +37,8 @@
   var DOC_XIAOXIAN_ARTICLE = 'raw-05-看小限法在七政四余中的深入应用-虚中之行';
   var DOC_ANMING = 'raw-01-星学大成-十二宫安命论';
   var DOC_ANMING2 = 'raw-01-星学正脉-十二宫安命论';
+  // 今人课程讲义《木马七政四余课程（完整版）》（非古籍；尽三出处）。
+  var DOC_MUMA = 'raw-02-木马七政四余课程-完整版';
   var OPP = {
     '子': '午', '午': '子', '丑': '未', '未': '丑', '寅': '申', '申': '寅',
     '卯': '酉', '酉': '卯', '辰': '戌', '戌': '辰', '巳': '亥', '亥': '巳'
@@ -47,6 +49,16 @@
     '寅': ['午', '戌'], '午': ['寅', '戌'], '戌': ['寅', '午'],
     '巳': ['酉', '丑'], '酉': ['巳', '丑'], '丑': ['巳', '酉']
   };
+  // 尽三三方顺序（今人课程讲义第 3 课固定表：三方四正同组先近后远）
+  var JINSAN_SANHE = {
+    '寅': ['午', '戌'], '午': ['寅', '戌'], '戌': ['午', '寅'],
+    '亥': ['卯', '未'], '卯': ['亥', '未'], '未': ['卯', '亥'],
+    '申': ['子', '辰'], '子': ['申', '辰'], '辰': ['子', '申'],
+    '巳': ['酉', '丑'], '酉': ['巳', '丑'], '丑': ['酉', '巳']
+  };
+  // 余奴相犯四组：正星与余星相见即犯（火罗、水孛、木气、土计）
+  var JINSAN_YUNU = [['火', '罗'], ['水', '孛'], ['木', '炁'], ['土', '计']];
+  var JINSAN_MONTH_WATER = '辰巳午未申酉';
   var YIN_BRANCHES = '丑卯巳未酉亥';
   var YANG_BRANCHES = '子寅辰午申戌';
 
@@ -147,6 +159,15 @@
   var XIU_ELEM = {};
   XIU_PAIRS.split(' ').forEach(function (x) {
     if (x.length >= 2) XIU_ELEM[x.charAt(0)] = x.charAt(1);
+  });
+  // 同五行四度相通（木金土日月火水各四宿）
+  var XIU_GROUPS = {};
+  XIU_PAIRS.split(' ').forEach(function (x) {
+    if (x.length >= 2) {
+      var el = x.charAt(1);
+      if (!XIU_GROUPS[el]) XIU_GROUPS[el] = [];
+      XIU_GROUPS[el].push(x.charAt(0));
+    }
   });
 
   // ---------- helpers ----------
@@ -1183,6 +1204,571 @@
     };
   }
 
+  // ---------- 尽三（今人课程讲义第 13～14 课；专取赤道恒星盘） ----------
+  function jinsanElemGenerates(e) {
+    if (!e) return '';
+    var keys = Object.keys(GEN);
+    for (var i = 0; i < keys.length; i++) if (GEN[keys[i]] === e) return keys[i];
+    return '';
+  }
+  function jinsanRankHouseStars(ctx, branch) {
+    var out = [];
+    (ctx.planetList || []).forEach(function (p) {
+      if (!p || p.aux) return;
+      if (p.branch === branch) out.push(p);
+    });
+    // 入宫先后：同一宫内黄经大者先入（课程例：亥宫计先木后、戌宫火先气后）
+    out.sort(function (a, b) { return (b.lon || 0) - (a.lon || 0); });
+    return out;
+  }
+  function jinsanPairStatus(ctx) {
+    var pairs = [];
+    JINSAN_YUNU.forEach(function (pair) {
+      var a = getStar(ctx, pair[0]), b = getStar(ctx, pair[1]);
+      if (!a || !b) return;
+      var ab = a.branch || '', bb = b.branch || '';
+      var rel = '';
+      if (ab && bb) {
+        if (ab === bb) rel = '同宫';
+        else if (opp(ab) === bb) rel = '对宫';
+        else if (sanhe(ab, bb)) rel = '三方';
+      }
+      var gFan = !!rel;
+      var gThird = [];
+      if (gFan) {
+        (ctx.planetList || []).forEach(function (p) {
+          if (!p || p.aux || p.name === a.name || p.name === b.name) return;
+          if (p.branch === ab || p.branch === bb) gThird.push(p.name + '@' + p.branch);
+        });
+      }
+      var aElem = a.xiuElem || '', bElem = b.xiuElem || '';
+      var duFan = !!(aElem && bElem && aElem === bElem);
+      var duThird = [];
+      if (duFan) {
+        var grp = XIU_GROUPS[aElem] || [];
+        (ctx.planetList || []).forEach(function (p) {
+          if (!p || p.aux || p.name === a.name || p.name === b.name) return;
+          if (grp.indexOf(p.xiuName) >= 0) duThird.push(p.name + '（' + (p.xiu || '—') + '）');
+        });
+      }
+      pairs.push({
+        label: pair[0] + pair[1], pair: pair,
+        a: { name: a.name, branch: ab, xiu: a.xiu || '' },
+        b: { name: b.name, branch: bb, xiu: b.xiu || '' },
+        gong: { fan: gFan, fanSi: gFan && gThird.length === 0, rel: rel, thirds: gThird },
+        du: { fan: duFan, fanSi: duFan && duThird.length === 0, thirds: duThird }
+      });
+    });
+    return pairs;
+  }
+  function jinsanDegreeRows(ctx, xiuObj, excludeName, pairMap) {
+    if (!xiuObj || !xiuObj.element) return { xiuObj: xiuObj, elem: '', group: [], rows: [] };
+    var elem = xiuObj.element;
+    var group = XIU_GROUPS[elem] || [];
+    var stars = [];
+    (ctx.planetList || []).forEach(function (p) {
+      if (!p || p.aux) return;
+      if (group.indexOf(p.xiuName) < 0) return;
+      if (excludeName && p.name === excludeName) return;
+      stars.push(p);
+    });
+    stars.sort(function (a, b) {
+      var ia = group.indexOf(a.xiuName), ib = group.indexOf(b.xiuName);
+      if (ia !== ib) return ia - ib;
+      return (b.lon || 0) - (a.lon || 0);
+    });
+    return {
+      xiuObj: xiuObj, elem: elem, group: group,
+      rows: stars.map(function (p) {
+        var fan = pairMap[p.name] ? pairMap[p.name].du : null;
+        return {
+          name: p.name, elem: starWuXing(p.name), branch: p.branch || '',
+          houseName: p.house ? p.house.name : '', xiu: p.xiu || '',
+          xiangfan: fan && fan.fan ? (fan.fanSi ? '犯死' : '犯不尽') : '',
+          participates: !(fan && fan.fan && fan.fanSi)
+        };
+      })
+    };
+  }
+  function computeJinsan(ctx) {
+    if (!ctx || ctx.zodiacMode !== 'sidereal') return null;
+    var inp = ctx.input || {};
+    var isFemale = inp.sex === 'female';
+    var lordName = isFemale
+      ? (ctx.selfDegreeLord || (ctx.selfXiu && ctx.selfXiu.element) || '')
+      : (ctx.lifeDegreeLord || (ctx.lifeXiu && ctx.lifeXiu.element) || '');
+    var lordStar = lordName ? getStar(ctx, lordName) : null;
+    var selfElem = lordName ? starWuXing(lordName) : '';
+    var moonStar = getStar(ctx, '月');
+    var mb = ctx.monthBranch || '';
+    var needElem = JINSAN_MONTH_WATER.indexOf(mb) >= 0 ? '水' : '火';
+    var needReason = needElem === '水' ? '辰～酉月喜水润' : '戌～卯月喜火暖';
+    var pairs = jinsanPairStatus(ctx);
+    var pairMap = {};
+    pairs.forEach(function (p) {
+      pairMap[p.a.name] = { gong: p.gong, du: p.du, label: p.label };
+      pairMap[p.b.name] = { gong: p.gong, du: p.du, label: p.label };
+    });
+
+    var steps = [], flat = [], seq = 0;
+    var stepDefs = [
+      { no: 1, label: '命宫', branch: ctx.lifeBranch || '', selfStar: '' },
+      { no: 2, label: '命主星所在宫', branch: lordStar ? (lordStar.branch || '') : '', selfStar: lordName },
+      { no: 3, label: '月亮所在宫', branch: moonStar ? (moonStar.branch || '') : '', selfStar: '月' }
+    ];
+    stepDefs.forEach(function (def) {
+      var h = ctx.housesByBranch[def.branch] || null;
+      var step = {
+        no: def.no, label: def.label, branch: def.branch,
+        houseName: h ? h.name : '—', order: [], rows: [], ignored: []
+      };
+      if (def.branch) {
+        var branches = [
+          { branch: def.branch, pos: '本宫' },
+          { branch: opp(def.branch), pos: '对宫' }
+        ];
+        var sh = JINSAN_SANHE[def.branch] || SANHE[def.branch] || [];
+        sh.forEach(function (b, i) { branches.push({ branch: b, pos: '三方·' + (i === 0 ? '先' : '后') }); });
+        step.order = branches.map(function (o) {
+          var hh = ctx.housesByBranch[o.branch];
+          return { branch: o.branch, pos: o.pos, houseName: hh ? hh.name : '' };
+        });
+        branches.forEach(function (o) {
+          var hh = ctx.housesByBranch[o.branch];
+          if (!hh) return;
+          var stars = jinsanRankHouseStars(ctx, o.branch);
+          stars.forEach(function (p) {
+            if (def.selfStar && p.name === def.selfStar && o.pos === '本宫') {
+              if (step.ignored.indexOf(p.name) < 0) step.ignored.push(p.name);
+              return;
+            }
+            var fan = pairMap[p.name] ? pairMap[p.name].gong : null;
+            var elem = starWuXing(p.name);
+            var row = {
+              stepNo: def.no, stepLabel: def.label, order: seq++,
+              name: p.name, elem: elem,
+              branch: o.branch, houseName: hh.name, pos: o.pos,
+              xiu: p.xiu || '', rel: elemRelation(selfElem, elem),
+              shensha: (p.shensha || []).slice(),
+              houseShensha: (hh.shensha || []).slice(),
+              xiangfan: fan && fan.fan ? (fan.fanSi ? '犯死' : '犯不尽') : '',
+              xiangfanRel: fan && fan.fan ? fan.rel : '',
+              xiangfanPair: fan && fan.fan ? (pairMap[p.name].label || '') : '',
+              participates: !(fan && fan.fan && fan.fanSi)
+            };
+            step.rows.push(row);
+            flat.push(row);
+          });
+        });
+      }
+      steps.push(step);
+    });
+
+    var participating = flat.filter(function (r) { return r.participates; });
+    var yong = null, yongXi = true, earlierElems = [];
+    participating.forEach(function (r) {
+      var elem = r.elem;
+      var yinElem = jinsanElemGenerates(selfElem);
+      var hasYin = earlierElems.indexOf(yinElem) >= 0;
+      var reasons = [], score = 0;
+      if (elem === needElem) { score += 1; reasons.push('气数喜（' + needReason + '，得' + needElem + '）'); }
+      else if ((needElem === '水' && elem === '火') || (needElem === '火' && elem === '水')) {
+        score -= 1; reasons.push('气数忌（' + (needElem === '水' ? '火燥' : '水寒') + '）');
+      } else reasons.push('气数平');
+      if (GEN[elem] === selfElem) { score += 1; reasons.push('生克喜（印，生我）'); }
+      else if (GEN[selfElem] === elem) { score += 1; reasons.push('生克喜（食伤，我生）'); }
+      else if (KE[elem] === selfElem) {
+        if (hasYin) { score += 1; reasons.push('生克喜（官，逢印看官）'); }
+        else { score -= 2; reasons.push('生克忌（杀，克我无印）'); }
+      } else if (KE[selfElem] === elem) {
+        if (hasYin && KE[elem] === yinElem) { score -= 2; reasons.push('生克忌（财坏印，伤第一位用神）'); }
+        else reasons.push('生克平（财）');
+      } else if (elem === selfElem) {
+        if (hasYin || yong) { score -= 1; reasons.push('生克偏忌（比劫分夺，逢印不喜再见比劫）'); }
+        else reasons.push('生克平（比劫）');
+      }
+      if (yong) {
+        var ye = yong.elem;
+        if (yongXi) {
+          if (GEN[elem] === ye) { score += 2; reasons.push('生用神' + ye + '（护）'); }
+          else if (KE[elem] === ye) { score -= 2; reasons.push('克用神' + ye + '（伤）'); }
+          else if (GEN[ye] === elem) { score -= 1; reasons.push('泄用神' + ye); }
+          else if (KE[ye] === elem) { score += 1; reasons.push('受用神' + ye + '所制'); }
+          else if (elem === ye) reasons.push('同用神' + ye);
+        } else {
+          if (KE[elem] === ye) { score += 2; reasons.push('制首星忌' + ye + '（喜）'); }
+          else if (GEN[elem] === ye) { score -= 2; reasons.push('生首星忌' + ye + '（忌）'); }
+          else if (GEN[ye] === elem) { score += 1; reasons.push('泄首星忌' + ye); }
+          else if (KE[ye] === elem) { score -= 1; reasons.push('受首星忌' + ye + '所制'); }
+          else if (elem === ye) reasons.push('同首星' + ye);
+        }
+      }
+      r.baseScore = score;
+      r.baseReasons = reasons.slice();
+      r.score = score;
+      r.reasons = reasons;
+      r.role = score > 0 ? '喜' : (score < 0 ? '忌' : '平/杂');
+      if (!yong) {
+        yong = r;
+        yongXi = score >= 0;
+        r.isYong = true;
+      }
+      earlierElems.push(elem);
+    });
+    function refreshXiJi() {
+      var xi = [], ji = [];
+      participating.forEach(function (r) {
+        var sc = r.isYong ? yong.score : r.score;
+        if (sc > 0) xi.push(r.elem);
+        else if (sc < 0) ji.push(r.elem);
+      });
+      return { xi: xi, ji: ji };
+    }
+    for (var pass = 0; pass < 4; pass++) {
+      var xj = refreshXiJi();
+      var changed = false;
+      participating.forEach(function (r) {
+        if (r.isYong) return;
+        var add = 0, notes = [];
+        if (xj.ji.indexOf(GEN[r.elem]) >= 0) { add -= 2; notes.push('生忌神' + GEN[r.elem]); }
+        if (xj.xi.indexOf(GEN[r.elem]) >= 0) { add += 1; notes.push('护喜神' + GEN[r.elem]); }
+        if (xj.ji.indexOf(KE[r.elem]) >= 0) { add += 2; notes.push('制忌神' + KE[r.elem]); }
+        if (xj.xi.indexOf(KE[r.elem]) >= 0) { add -= 2; notes.push('伤喜神' + KE[r.elem]); }
+        var ns = r.baseScore + add;
+        var nr = ns > 0 ? '喜' : (ns < 0 ? '忌' : '平/杂');
+        if (ns !== r.score || nr !== r.role) changed = true;
+        r.score = ns;
+        r.role = nr;
+        r.reasons = r.baseReasons.concat(notes);
+      });
+      if (!changed) break;
+    }
+    if (yong) {
+      yong.role = yong.score > 0 ? '喜·用神' : (yong.score < 0 ? '忌·首星' : '用神（杂）');
+    }
+    var finalXj = refreshXiJi();
+    var xiElems = finalXj.xi, jiElems = finalXj.ji;
+
+    var status = '用神未定（尽三无可参与生克之星）', statusDetail = '';
+    if (yong) {
+      var ye = yong.elem;
+      if (yong.score < 0) {
+        var controllers = participating.filter(function (r) {
+          return r !== yong && KE[r.elem] === ye && r.score > 0;
+        });
+        if (controllers.length) {
+          status = '成（首星为忌，后星制忌）';
+          statusDetail = controllers.map(function (r) { return r.name + '（' + r.elem + '）'; }).join('、') + '制' + ye;
+        } else {
+          status = '败（首星为忌无制）';
+          statusDetail = '首星' + yong.name + '为忌，未见制';
+        }
+      } else {
+        var attackers = participating.filter(function (r) {
+          return r !== yong && KE[r.elem] === ye && r.score < 0;
+        });
+        if (!attackers.length) {
+          status = '成（用神无伤）';
+          statusDetail = '未见克' + ye + '之忌星';
+        } else {
+          var atkTxt = attackers.map(function (r) { return r.name + '（' + r.elem + '）'; }).join('、');
+          var prot = participating.filter(function (r) {
+            if (r === yong || r.score <= 0) return false;
+            if (GEN[r.elem] === ye) return true;
+            return attackers.some(function (t) { return KE[r.elem] === t.elem; });
+          });
+          var alive = prot.filter(function (pr) {
+            var counters = participating.filter(function (r) {
+              return r !== pr && r !== yong && r.score < 0 && KE[r.elem] === pr.elem;
+            });
+            if (!counters.length) return true;
+            return counters.some(function (c) {
+              return participating.some(function (r) {
+                return r !== c && r !== pr && r.score >= 0 && KE[r.elem] === c.elem;
+              });
+            });
+          });
+          if (alive.length) {
+            status = '成（用神有护）';
+            statusDetail = '忌星' + atkTxt + '克' + ye + '；护神' + alive.map(function (r) { return r.name + '（' + r.elem + '）'; }).join('、') + '（护神若受制而另有喜星制之，仍作有护）';
+          } else if (prot.length) {
+            status = '成中有损（护神受制）';
+            statusDetail = '忌星' + atkTxt + '克' + ye + '；护神' + prot.map(function (r) { return r.name; }).join('、') + '受制';
+          } else {
+            status = '败（用神受克无护）';
+            statusDetail = '忌星' + atkTxt + '克' + ye + '，未见护神';
+          }
+        }
+      }
+    }
+
+    // 三度：命度、命主星所在度、身度，各看同五行四度相通
+    var degDefs = [
+      { label: '命度', xiuObj: ctx.lifeXiu, exclude: ctx.lifeDegreeLord || (ctx.lifeXiu && ctx.lifeXiu.element) || '', note: '命度主 ' + (ctx.lifeDegreeLord || '—') },
+      { label: '命主星所在度', xiuObj: lordStar ? parseXiuSeg(lordStar.xiu) : null, exclude: lordName, note: '命主星 ' + (lordName || '—') + ' 所躔' },
+      { label: '身度', xiuObj: ctx.selfXiu, exclude: '月', note: '身主月' }
+    ];
+    var degree = degDefs.map(function (d) {
+      var dr = jinsanDegreeRows(ctx, d.xiuObj, d.exclude, pairMap);
+      var hasYin = xiElems.indexOf(jinsanElemGenerates(selfElem)) >= 0 || participating.some(function (r) { return r.elem === jinsanElemGenerates(selfElem); });
+      dr.rows.forEach(function (r) {
+        if (!r.participates) { r.adjust = '相犯犯死（不入生克）'; r.reasons = ['同五行四度相犯犯死，不入生克，仍有气场']; r.score = 0; r.role = '相犯犯死'; return; }
+        var elem = r.elem;
+        var reasons = [], score = 0;
+        if (elem === needElem) { score += 1; reasons.push('气数喜（' + needReason + '）'); }
+        else if ((needElem === '水' && elem === '火') || (needElem === '火' && elem === '水')) { score -= 1; reasons.push('气数忌'); }
+        if (GEN[elem] === selfElem) { score += 1; reasons.push('生克喜（印）'); }
+        else if (GEN[selfElem] === elem) { score += 1; reasons.push('生克喜（食伤）'); }
+        else if (KE[elem] === selfElem) {
+          if (hasYin) { score += 1; reasons.push('官（有印）'); } else { score -= 2; reasons.push('杀（无印）'); }
+        } else if (KE[selfElem] === elem) {
+          if (hasYin && KE[elem] === jinsanElemGenerates(selfElem)) { score -= 2; reasons.push('财坏印'); } else reasons.push('财（平）');
+        } else if (elem === selfElem) {
+          if (hasYin) { score -= 1; reasons.push('比劫分夺'); } else reasons.push('比劫（平）');
+        }
+        if (yong) {
+          var ye2 = yong.elem;
+          if (yong.score >= 0) {
+            if (GEN[elem] === ye2) { score += 2; reasons.push('生用神' + ye2 + '（护）'); }
+            else if (KE[elem] === ye2) { score -= 2; reasons.push('克用神' + ye2 + '（伤）'); }
+            else if (GEN[ye2] === elem) { score -= 1; reasons.push('泄用神' + ye2); }
+            else if (KE[ye2] === elem) { score += 1; reasons.push('受用神所制'); }
+          } else {
+            if (KE[elem] === ye2) { score += 2; reasons.push('制首星忌'); }
+            else if (GEN[elem] === ye2) { score -= 2; reasons.push('生首星忌'); }
+          }
+        }
+        if (jiElems.indexOf(GEN[elem]) >= 0) { score -= 2; reasons.push('生忌神' + GEN[elem]); }
+        if (xiElems.indexOf(GEN[elem]) >= 0) { score += 1; reasons.push('护喜神' + GEN[elem]); }
+        if (jiElems.indexOf(KE[elem]) >= 0) { score += 2; reasons.push('制忌神' + KE[elem]); }
+        if (xiElems.indexOf(KE[elem]) >= 0) { score -= 2; reasons.push('伤喜神' + KE[elem]); }
+        r.score = score;
+        r.reasons = reasons;
+        r.role = score > 0 ? '喜' : (score < 0 ? '忌' : '平/杂');
+        if (score > 0 && (yong && (GEN[elem] === yong.elem || jiElems.indexOf(KE[elem]) >= 0))) r.adjust = '助成';
+        else if (score < 0 && (yong && (KE[elem] === yong.elem || jiElems.indexOf(GEN[elem]) >= 0))) r.adjust = '损成';
+        else if (score > 0) r.adjust = '偏助';
+        else if (score < 0) r.adjust = '偏损';
+        else r.adjust = '平';
+      });
+      var adj = '无星/无明显调整';
+      var hasHelp = dr.rows.some(function (r) { return r.adjust === '助成'; });
+      var hasHurt = dr.rows.some(function (r) { return r.adjust === '损成' || r.adjust === '偏损'; });
+      if (hasHelp && hasHurt) adj = '助成中有损';
+      else if (hasHelp) adj = '助成';
+      else if (hasHurt) adj = '损成';
+      else if (dr.rows.length) adj = '无显著调整';
+      return { label: d.label, note: d.note, xiuObj: d.xiuObj, elem: dr.elem, group: dr.group, rows: dr.rows, adjust: adj };
+    });
+    var hasDegHelp = degree.some(function (d) { return d.adjust.indexOf('助成') >= 0; });
+    var hasDegHurt = degree.some(function (d) { return d.adjust.indexOf('损成') >= 0; });
+    var degreeAdj = hasDegHelp && hasDegHurt ? '三度有成有损'
+      : (hasDegHelp ? '三度助成' : (hasDegHurt ? '三度损成' : '三度无显著调整'));
+    var statusFull = status;
+    if (status.indexOf('败') === 0 && hasDegHelp) statusFull += '；三度有救（尽三败而三度救，亦能不错）';
+    else if (status.indexOf('成（') === 0 && hasDegHurt) statusFull += '；三度有损（尽三成而三度败，多事之秋）';
+    else if (status.indexOf('成中有损') === 0 && hasDegHelp) statusFull += '；三度有救';
+
+    var allCheckStars = participating.concat(degree.reduce(function (arr, d) {
+      d.rows.forEach(function (r) { if (r.role !== '相犯犯死') arr.push(r); });
+      return arr;
+    }, []));
+    var hasFire = allCheckStars.some(function (r) { return r.elem === '火'; });
+    var hasWater = allCheckStars.some(function (r) { return r.elem === '水'; });
+    var extremes = [];
+    if (needElem === '火' && !hasFire) extremes.push('偏寒（尽三与三度无火暖）');
+    if (needElem === '水' && !hasWater) extremes.push('偏燥（尽三与三度无水润）');
+
+    // 神煞：以用神宫位吉凶神煞为要（神煞为五行延伸，以尽三喜忌为主）
+    var yongHouse = yong && yong.branch ? ctx.housesByBranch[yong.branch] : null;
+    var keyJi = yongHouse ? shenshaMatches(yongHouse, NU_JI_NAMES) : [];
+    var keyXiong = yongHouse ? shenshaMatches(yongHouse, NU_XIONG_NAMES) : [];
+    if (yong) {
+      (yong.shensha || []).forEach(function (n) {
+        if (NU_JI_NAMES.indexOf(n) >= 0 && keyJi.indexOf(n) < 0) keyJi.push(n);
+        if (NU_XIONG_NAMES.indexOf(n) >= 0 && keyXiong.indexOf(n) < 0) keyXiong.push(n);
+      });
+    }
+    var shenshaSteps = [];
+    steps.forEach(function (st) {
+      var bits = [];
+      st.order.forEach(function (o) {
+        var hh = ctx.housesByBranch[o.branch];
+        if (!hh) return;
+        var ss = (hh.shensha || []).slice(0, 8);
+        if (ss.length) bits.push(o.pos + o.branch + hh.name + '：' + ss.join('/'));
+      });
+      if (bits.length) shenshaSteps.push('第' + st.no + '步（' + st.label + '）' + bits.join('；'));
+    });
+
+    var lvl = 0;
+    if (yong) lvl += yong.score > 0 ? 2 : (yong.score < 0 ? -1 : 0);
+    if (status.indexOf('成（') === 0) lvl += 2;
+    else if (status.indexOf('成中有损') === 0) lvl += 1;
+    else if (status.indexOf('败') === 0) lvl -= 2;
+    lvl += participating.some(function (r) { return r.elem === needElem; }) ? 1 : -1;
+    if (degreeAdj === '三度助成') lvl += 1;
+    else if (degreeAdj === '三度损成') lvl -= 1;
+    if (keyJi.length) lvl += 1;
+    if (keyXiong.length) lvl -= 1;
+    if (extremes.length) lvl -= 1;
+    var level = lvl >= 5 ? '偏上' : (lvl >= 3 ? '中上' : (lvl >= 1 ? '中等' : (lvl >= -1 ? '中下' : '偏下')));
+    if (level !== '偏上' && level !== '中上' && level !== '中等') level += '（须合全盘与运势）';
+
+    return {
+      zodiacMode: 'sidereal', isFemale: isFemale,
+      lordName: lordName, lordStar: lordStar ? { name: lordStar.name, branch: lordStar.branch, xiu: lordStar.xiu || '', houseName: lordStar.house ? lordStar.house.name : '' } : null,
+      selfElem: selfElem, needElem: needElem, needReason: needReason,
+      steps: steps, flat: flat, participating: participating,
+      yong: yong, status: status, statusDetail: statusDetail,
+      statusFull: statusFull, degree: degree, degreeAdj: degreeAdj,
+      pairs: pairs, xiElems: xiElems, jiElems: jiElems,
+      extremes: extremes, keyJi: keyJi, keyXiong: keyXiong,
+      shenshaSteps: shenshaSteps, level: level, levelScore: lvl,
+      climate: ctx.climate || null, monthBranch: mb
+    };
+  }
+  function jinsanRoleOfElem(js, elem) {
+    if (!js || !elem) return '';
+    var roles = [];
+    (js.participating || []).forEach(function (r) {
+      if (r.elem !== elem) return;
+      if (r.score > 0) roles.push('喜');
+      else if (r.score < 0) roles.push('忌');
+      else roles.push('平');
+    });
+    if (js.yong && js.yong.elem === elem && js.yong.score > 0) return '用神';
+    if (roles.indexOf('喜') >= 0 && roles.indexOf('忌') >= 0) return '喜忌相参';
+    if (roles.indexOf('喜') >= 0) return '喜';
+    if (roles.indexOf('忌') >= 0) return '忌';
+    return '平';
+  }
+  function jinsanRoleOfStar(js, starName) {
+    return jinsanRoleOfElem(js, starWuXing(starName));
+  }
+  function jinsanSummaryText(js) {
+    if (!js) return '';
+    var xi = [], ji = [];
+    (js.participating || []).forEach(function (r) {
+      var t = r.name + '（' + r.elem + '）';
+      if (r.score > 0 && xi.indexOf(t) < 0) xi.push(t);
+      if (r.score < 0 && ji.indexOf(t) < 0) ji.push(t);
+    });
+    return '命主' + (js.lordName || '—') + '（' + (js.selfElem || '—') + '，' + (js.isFemale ? '女命取身度主' : '男命取命度主') + '）' +
+      '；气数' + (js.needReason || '—') +
+      '；用神' + (js.yong ? (js.yong.name + '（' + js.yong.elem + '，' + js.yong.branch + '·' + js.yong.houseName + '）') : '未定') +
+      '；喜：' + (xi.join('、') || '无') + '；忌：' + (ji.join('、') || '无') +
+      '；' + js.status + (js.statusDetail ? '（' + js.statusDetail + '）' : '') +
+      '；' + js.degreeAdj + '；层次初判' + js.level +
+      (js.extremes.length ? '；' + js.extremes.join('、') : '');
+  }
+  function fmtJinsanStar(r) {
+    var bits = [r.name + '（' + r.elem, r.branch + '·' + r.houseName + '·' + r.pos];
+    if (r.xiu) bits.push('躔' + r.xiu);
+    if (r.rel) bits.push(r.rel);
+    var note = r.role + '：' + (r.reasons || []).join('，');
+    if (r.score != null && r.role !== '相犯犯死') note += '（' + (r.score > 0 ? '+' : '') + r.score + '）';
+    bits.push(note);
+    if (r.xiangfan) bits.push(r.xiangfan + (r.participates ? '·仍参与生克' : '·不入生克'));
+    return bits.join('，') + '）';
+  }
+  function fmtJinsanDeg(r) {
+    var bits = [r.name + '（' + r.elem, r.branch + (r.houseName ? '·' + r.houseName : ''), r.xiu ? '躔' + r.xiu : ''];
+    if (r.role && r.role !== '相犯犯死') bits.push(r.role + '：' + (r.reasons || []).join('，'));
+    if (r.xiangfan) bits.push(r.xiangfan);
+    if (r.adjust) bits.push('【' + r.adjust + '】');
+    return bits.filter(Boolean).join('，') + '）';
+  }
+  function fmtJinsanPair(p) {
+    var g = p.gong.fan
+      ? (p.gong.rel + '相犯，' + (p.gong.fanSi ? '犯死（无第三者在场，不入尽三生克）' : '犯不尽（在场：' + p.gong.thirds.join('、') + '，仍参与生克）'))
+      : '不论宫相犯';
+    var d = p.du.fan
+      ? ('同五行四度相犯，' + (p.du.fanSi ? '犯死（四度无他星）' : '犯不尽（在场：' + p.du.thirds.join('、') + '）'))
+      : '不论度相犯';
+    return p.label + '（' + p.a.name + '@' + (p.a.branch || '—') + ' / ' + p.b.name + '@' + (p.b.branch || '—') + '）：宫—' + g + '；度—' + d;
+  }
+  function jinsanFacts(ctx) {
+    if (!ctx || ctx.zodiacMode !== 'sidereal') return [];
+    var js = computeJinsan(ctx);
+    if (!js) return [];
+    var facts = [];
+    facts.push({
+      k: '取盘与命主',
+      v: '尽三专取赤道恒星盘（黄道今宿盘不取；今人课程讲义《木马七政四余课程》第13～14课，非古籍）。' +
+        (js.isFemale ? '女命取身度主' : '男命取命度主') + '：' + (js.lordName || '—') + '（本命五行' + (js.selfElem || '—') + '）' +
+        (js.lordName === '日' || js.lordName === '月' ? '；日月命按日月本性/天气象意取象，仍论气数' : '') +
+        '；月支' + (js.monthBranch || '—') + '，气数' + js.needReason +
+        (js.climate && js.climate.label ? '（节气气候：' + js.climate.label + '）' : '')
+    });
+    js.steps.forEach(function (st) {
+      var parts = [];
+      st.order.forEach(function (o) {
+        var rows = st.rows.filter(function (r) { return r.branch === o.branch; });
+        var tag = o.pos;
+        if (o.pos === '本宫' && st.ignored.length) tag += '（自星' + st.ignored.join('、') + '先忽视）';
+        parts.push(tag + o.branch + (o.houseName ? '·' + o.houseName : '') + '：' + (rows.length ? rows.map(fmtJinsanStar).join('；') : '无星'));
+      });
+      facts.push({
+        k: '第' + st.no + '步·' + st.label,
+        v: '中心 ' + (st.branch || '—') + (st.houseName && st.houseName !== '—' ? '·' + st.houseName : '') +
+          '（先本宫、次对宫、再三方）' + (parts.length ? '；' + parts.join('；') : '；中心宫未载')
+      });
+    });
+    var yong = js.yong;
+    var yongTxt = yong
+      ? (yong.name + '（' + yong.elem + '，' + yong.branch + '·' + yong.houseName + '·第' + yong.stepNo + '步）→ ' + yong.role + '；' + (yong.reasons || []).join('，'))
+      : '尽三无参与生克之星，用神未定（多因无星或相犯犯死）';
+    var xiList = [], jiList = [];
+    js.participating.forEach(function (r) {
+      if (r.score > 0) xiList.push(r.name + '（' + r.elem + '，第' + r.stepNo + '步·' + r.branch + r.houseName + '）');
+      if (r.score < 0) jiList.push(r.name + '（' + r.elem + '，第' + r.stepNo + '步·' + r.branch + r.houseName + '）');
+    });
+    facts.push({
+      k: '尽三定喜忌 / 用神',
+      v: '先气数后生克：首星定用神基调，后步围绕第一位星护喜制忌。用神 ' + yongTxt +
+        '；喜星：' + (xiList.join('、') || '无') + '；忌星：' + (jiList.join('、') || '无') +
+        '。喜忌只在尽三定，月令是所有五行力量的基础；同一星可兼喜忌者已在上列来由分注。'
+    });
+    facts.push({
+      k: '尽三成败初判',
+      v: js.status + (js.statusDetail ? '（' + js.statusDetail + '）' : '') +
+        '；' + js.degreeAdj + (js.extremes.length ? '；' + js.extremes.join('、') : '') +
+        '。属离线规则初判，须心断并合全盘、运势。'
+    });
+    var degParts = js.degree.map(function (d) {
+      var xiuTxt = d.xiuObj && d.xiuObj.name ? fmtXiu(d.xiuObj) : '—';
+      var grp = d.group && d.group.length ? d.group.join('') : '—';
+      var rowsTxt = d.rows.length ? d.rows.map(fmtJinsanDeg).join('；') : '无他星';
+      return d.label + '（' + xiuTxt + '，同五行四度：' + grp + '；' + d.note + '）→ ' + rowsTxt + '【' + d.adjust + '】';
+    });
+    facts.push({
+      k: '三度调整（论度）',
+      v: '命度、命主星所在度、身度，三度各取同五行四度相通之星；论宫当论宫、论度当论度，不可混合。' +
+        (degParts.length ? degParts.join('；') : '三度未载') + '。三度之星只调整尽三结论，不改尽三定出的喜忌。'
+    });
+    facts.push({
+      k: '余奴相犯（独立原则）',
+      v: (js.pairs.length ? js.pairs.map(fmtJinsanPair).join('；') : '本盘四组正余星不全，未见余奴相犯') +
+        '。余奴相犯为独立原则：论宫三方四正见即犯、论度同五行四度见即犯；犯死须无第三者在场（含日月），犯死不参与尽三生克但仍有气场、影响落位与层次；犯不尽仍参与生克。先见杀则余奴抗杀为喜，先见余奴则余奴为忌。'
+    });
+    facts.push({
+      k: '神煞（以尽三喜忌为主）',
+      v: (js.shenshaSteps.length ? js.shenshaSteps.join('；') : '三步宫位神煞未载') +
+        '；用神宫位吉神：' + (js.keyJi.join('、') || '无') + '；凶煞：' + (js.keyXiong.join('、') || '无') +
+        '。神煞是五行延伸，以尽三喜忌为主，不可见煞即凶。'
+    });
+    facts.push({
+      k: '层次初判（尽三参与定层次）',
+      v: js.level + '（积分 ' + js.levelScore + '：用神/成败、气数得令、三度调整、用神宫神煞、偏寒偏燥合权；犯死之星仍有气场影响层次；须合全盘与运势，不作确定性断言）'
+    });
+    facts.push({
+      k: '后续合参（定层次·余奴·神煞·行限·流年）',
+      v: '尽三喜忌已作为离线占断后续主轴：定层次（用神有无护、三度调整、余奴相犯犯死气场、神煞吉凶分「喜神宫带吉/忌神宫带凶」、气数偏枯）；余奴相犯（独立判宫/度犯死与犯不尽，犯死不参与尽三生克；余奴犯限主为挫折）；行限流年（限宫主/限宫主/小限主/流年星对尽三喜忌之生克，见「行限流年」栏「尽三喜忌」条）；神煞取舍以尽三喜忌为主。'
+    });
+    return facts;
+  }
+
   // ---------- 星情规则（四时月令 · 旺相休囚死 · 昼夜向明/背曜 · 七政四时喜忌） ----------
   function starmoodDetail(ctx) {
     var m = starMood(ctx);
@@ -1410,6 +1996,84 @@
 
   // ---------- rules ----------
   var RULES = starmoodRules().concat([
+    // ===== 尽三（只取赤道恒星盘；今人课程讲义《木马七政四余课程》第13～14课，非古籍） =====
+    {
+      id: 'jinsan-method', basis: 'sidereal', aspect: 'jinsan', kind: 'fact',
+      title: '尽三入手与三步论宫（赤道恒星盘·今人课程讲义）',
+      quotes: [
+        q('尽三，顾名思义就是为了说让生克三步而止，而不陷入无尽的生克之圈中', '02-1', DOC_MUMA, '木马七政四余课程·第13课'),
+        q('第二步：看命主星所在宫和三方四正', '02-1', DOC_MUMA, '木马七政四余课程·第13课'),
+        q('第三步：看月亮所在的宫和三方四正', '02-1', DOC_MUMA, '木马七政四余课程·第13课'),
+        q('尽三＝让生克三步而止，不陷入无尽生克之圈', '02-1'),
+        q('三步论宫（每一步各看本宫及对宫、三方四正；三方四正同组先近后远，如巳酉丑先巳后丑）', '02-1'),
+        q('三度调整（论度）：看命度、命主星所在度、身度，各取同五行四度相通之星', '02-1'),
+        q('论宫当论宫、论度当论度，不可混合', '02-1')
+      ],
+      match: function (ctx) {
+        if (!ctx || ctx.zodiacMode !== 'sidereal') return null;
+        var js = computeJinsan(ctx);
+        if (!js) return null;
+        var stTxt = js.steps.map(function (st) {
+          return '第' + st.no + '步（' + st.label + '）：' + st.order.map(function (o) {
+            var rows = st.rows.filter(function (r) { return r.branch === o.branch; });
+            return o.pos + o.branch + (o.houseName ? '·' + o.houseName : '') +
+              (o.pos === '本宫' && st.ignored.length ? '（自星' + st.ignored.join('、') + '先忽视）' : '') +
+              '：' + (rows.length ? rows.map(function (r) { return r.name + '（' + r.elem + '）'; }).join('、') : '无星');
+          }).join('；');
+        }).join('；');
+        return {
+          status: 'fact',
+          detail: '尽三专取赤道恒星盘（黄道今宿盘不取；今人课程讲义，非古籍）。' +
+            (js.isFemale ? '女命取身度主' : '男命取命度主') + '：' + (js.lordName || '—') + '（' + (js.selfElem || '—') + '）' +
+            (js.lordName === '日' || js.lordName === '月' ? '（日月命按日月本性/天气象意取象，仍论气数）' : '') +
+            '；月支' + (js.monthBranch || '—') + '，' + js.needReason + '；三步依次为命宫→命主星所在宫→月亮所在宫（每步本宫→对宫→三方，先近后远）。' +
+            stTxt + '；' + js.degreeAdj + '。'
+        };
+      }
+    },
+    {
+      id: 'jinsan-xiji', basis: 'sidereal', aspect: 'jinsan', kind: 'fact',
+      title: '尽三定喜忌与用神（气数·生克·护喜制忌）',
+      quotes: [
+        q('喜忌只在尽三定，月令是所有五行力量的基础', '02-3', DOC_MUMA, '木马七政四余课程·第15课'),
+        q('定喜忌：以本命五行为我，先看第一步（第一个星）定基调，后步围绕第一位星「护喜、制忌」：护喜者喜、制忌者喜，伤喜者忌、生忌者忌', '02-1')
+      ],
+      match: function (ctx) {
+        if (!ctx || ctx.zodiacMode !== 'sidereal') return null;
+        var js = computeJinsan(ctx);
+        if (!js) return null;
+        return {
+          status: 'fact',
+          detail: jinsanSummaryText(js) +
+            (js.statusFull && js.statusFull !== js.status ? '；' + js.statusFull : '') +
+            '。首星定用神基调，后步按气数、生克与护喜/制忌/伤用/生用迭代定喜忌；用神有无护、成中有损/败、三度调整与神煞合参，属离线初判。尽三喜忌须参与定层次、余奴相犯、神煞取舍、行限与流年。'
+        };
+      }
+    },
+    {
+      id: 'jinsan-yunu', basis: 'sidereal', aspect: 'jinsan', kind: 'fact',
+      title: '余奴相犯（独立原则·犯死不入尽三生克）',
+      quotes: [
+        q('余奴相犯是独立的原则，我们先要清楚什么是余奴相犯。', '02-1', DOC_MUMA, '木马七政四余课程·第14课'),
+        q('论宫的时候三方四正见到就是相见', '02-1', DOC_MUMA, '木马七政四余课程·第14课'),
+        q('如果四度相通上还有其他星的话，那么就是无法犯死', '02-1', DOC_MUMA, '木马七政四余课程·第14课'),
+        q('如果犯死了就不参与尽三的生克。没有犯死的就要参与尽三的生克。', '02-1', DOC_MUMA, '木马七政四余课程·第14课'),
+        q('余奴犯限一般代表挫折。比如走角木度，而气在角或者气在四木之度。', '04-4', DOC_MUMA, '木马七政四余课程·第14课'),
+        q('余奴相犯（独立原则）', '02-1'),
+        q('犯死则不入尽三生克', '02-1'),
+        q('余奴犯限主挫折（限如路，为独立整体，不喜被克被犯）', '02-1')
+      ],
+      match: function (ctx) {
+        if (!ctx || ctx.zodiacMode !== 'sidereal') return null;
+        var js = computeJinsan(ctx);
+        if (!js) return null;
+        return {
+          status: 'fact',
+          detail: (js.pairs.length ? js.pairs.map(fmtJinsanPair).join('；') : '本盘四组正余星不全，未见余奴相犯') +
+            '。余奴相犯为独立原则：火罗、水孛、木气、土计四组；论宫三方四正见即犯、论度同五行四度见即犯；犯死须无第三者在场（含日月），犯死不参与尽三生克、仍有气场并影响层次，犯不尽仍参与生克；先见杀则余奴抗杀为喜，先见余奴则余奴为忌；余奴犯限主挫折（限如路，不喜被克被犯）。'
+        };
+      }
+    },
     // ===== 占断入手必过第一篇：《星学大成》十二宫安命论（按命宫地支取本宫原文；原典） =====
     {
       id: 'anming-zi', basis: 'tropical', aspect: 'ming', kind: 'fact',
@@ -2872,6 +3536,17 @@
       ]
     },
     {
+      id: 'jinsan', no: '尽', name: '尽三（赤道恒星盘）', sub: '三步论宫 · 气数 · 喜忌/用神 · 三度 · 余奴相犯 · 层次初判',
+      facts: function (ctx) {
+        return jinsanFacts(ctx);
+      },
+      gaps: [
+        '尽三只取赤道恒星盘；黄道今宿盘不参与尽三（今人课程讲义《木马七政四余课程》第13～14课口径，非古籍）',
+        '本页尽三为离线规则初判（三步、三度、余奴相犯、喜忌/用神、层次积分），须心断并合全盘与运势，不作确定性宿命断言',
+        '课程讲义中逐格心断细则与个别命例的临机取象：资料未载可直接套用的完整条件表（本页只依明列原则与盘面推演）'
+      ]
+    },
+    {
       id: 'ming', no: '01', name: '命格总论', sub: '命宫 · 命度 · 身主 · 天官',
       facts: function (ctx) {
         return [
@@ -2929,7 +3604,7 @@
       gaps: [
         '婚期推算逐条应期法：资料未载（现有材料只有行限/太岁/红鸾天喜原则）',
         '感情危机与婚变年份的具体应期法：资料未载',
-        '合盘（婚恋合盘）：知识库 07-8 ✗ 待补，资料未载；本页不据单盘法冒充合盘'
+        '合盘（婚恋合盘）：知识库 07-8 ○（已有课程占盘/合盘等零散课堂经验法，尚未成系统），系统合盘法资料未载；本页不据单盘法冒充合盘'
       ]
     },
     {
@@ -3038,7 +3713,7 @@
     if (!ctxTRaw && !ctxSRaw) {
       return {
         ctx: null, limit: null, ctxs: null, limits: null, charts: null, dualComplete: false, aspects: [],
-        limitFacts: null, limitRules: null,
+        jinsan: null, limitFacts: null, limitRules: null,
         counts: { direct: 0, derived: 0, fact: 0, match: 0, partial: 0, gaps: 0, rules: 0, basisT: 0, basisS: 0, basisBoth: 0 }
       };
     }
@@ -3052,6 +3727,12 @@
     var isSid = !!(data && data.meta && data.meta.zodiacMode === 'sidereal' && ctxSRaw);
     var primary = isSid ? ctxs.sidereal : ctxs.tropical;
     var primaryLimit = isSid ? limits.sidereal : limits.tropical;
+    // 尽三只取赤道恒星盘（不得混用黄道今宿盘）
+    var jinsan = null;
+    if (ctxSRaw && ctxSRaw.zodiacMode === 'sidereal') {
+      try { jinsan = computeJinsan(ctxSRaw); } catch (e) { jinsan = null; }
+    }
+    if (jinsan && limits.sidereal) limits.sidereal.jinsan = jinsan;
 
     var counts = { direct: 0, derived: 0, fact: 0, match: 0, partial: 0, gaps: 0, rules: 0, basisT: 0, basisS: 0, basisBoth: 0 };
     RULES.forEach(function (r) {
@@ -3109,10 +3790,19 @@
           else if (x.status === 'partial') counts.partial++;
         }
       });
-      var facts = {
-        tropical: a.facts ? a.facts(ctxs.tropical, limits.tropical) : [],
-        sidereal: a.facts ? a.facts(ctxs.sidereal, limits.sidereal) : []
-      };
+      var facts;
+      if (a.id === 'jinsan') {
+        // 尽三只取赤道恒星盘：黄道列留空，不得用回退盘冒充黄道今宿盘
+        facts = {
+          tropical: [],
+          sidereal: (ctxSRaw && a.facts) ? a.facts(ctxSRaw, limits.sidereal) : []
+        };
+      } else {
+        facts = {
+          tropical: a.facts ? a.facts(ctxs.tropical, limits.tropical) : [],
+          sidereal: a.facts ? a.facts(ctxs.sidereal, limits.sidereal) : []
+        };
+      }
       var gaps = a.gaps || [];
       counts.gaps += gaps.length;
       var hits = list.filter(function (x) { return x.rule.kind !== 'fact'; }).length;
@@ -3124,7 +3814,7 @@
     return {
       ctx: primary, limit: primaryLimit, ctxs: ctxs, limits: limits,
       charts: rawByChart, dualComplete: dualComplete,
-      aspects: aspects, counts: counts,
+      jinsan: jinsan, aspects: aspects, counts: counts,
       limitFacts: {
         tropical: limitFactsFor(limits.tropical),
         sidereal: limitFactsFor(limits.sidereal)
@@ -3161,6 +3851,11 @@
     doc = String(doc || '');
     if (doc === DOC_ANMING) return '原典《星学大成》十二宫安命论';
     if (doc === DOC_ANMING2) return '原典《星学正脉》十二宫安命论';
+    if (doc.indexOf('木马') >= 0) {
+      return doc.indexOf('raw-') === 0
+        ? '今人课程讲义《木马七政四余课程》（非古籍）'
+        : '今人课程讲义·木马课程笔记（非古籍）';
+    }
     if (doc.indexOf('raw-02-') === 0) return '原典《张果星宗》';
     if (doc.indexOf('raw-03-天官五星') === 0) return '原典《天官五星》';
     if (doc.indexOf('raw-05-看小限法') === 0) return '今人研习文章·虚中之行（非古籍）';
@@ -3303,6 +3998,40 @@
       facts.push({ k: '换限', v: L.changeFirstYear ? '换限第一年（' + L.cur.startDate + ' 起）' : '非换限第一年' });
     } else {
       facts.push({ k: '当前大限', v: '资料未载（未启用流年或盘面缺大限）' });
+    }
+    if (L.jinsan) {
+      var js = L.jinsan;
+      var jsRoleOf = function (star, elemOverride) {
+        var elem = elemOverride || starWuXing(star);
+        var role = jinsanRoleOfElem(js, elem) || '—';
+        var rel = '';
+        if (js.yong && js.yong.elem && elem) {
+          if (elem === js.yong.elem) rel = '用神本气';
+          else if (GEN[elem] === js.yong.elem) rel = '生用神';
+          else if (KE[elem] === js.yong.elem) rel = '克用神';
+          else if (GEN[js.yong.elem] === elem) rel = '泄用神';
+          else if (KE[js.yong.elem] === elem) rel = '用神所克';
+        }
+        return (elem ? elem + '·' : '') + role + (rel ? '（' + rel + '）' : '');
+      };
+      facts.push({
+        k: '尽三喜忌（赤道恒星盘，参与行限流年）',
+        v: jinsanSummaryText(js) + '。尽三只取赤道恒星盘，不得混用黄道今宿盘；行限与流年皆须承接此喜忌（据今人课程讲义《木马七政四余课程》第13～14课原则，离线初判）。'
+      });
+      var jsRoles = [];
+      if (L.limitLord) jsRoles.push('限宫主 ' + L.limitLord + ' → ' + jsRoleOf(L.limitLord));
+      if (L.limitXiuElem) jsRoles.push('限度主 ' + L.limitXiuElem + ' → ' + jsRoleOf(L.limitXiuElem));
+      if (L.xxLord) jsRoles.push('小限主 ' + L.xxLord + ' → ' + jsRoleOf(L.xxLord));
+      if (L.nowStarObjs && L.nowStarObjs.length) {
+        jsRoles.push('流年星：' + L.nowStarObjs.map(function (n) {
+          return n.name + ' → ' + jsRoleOf(n.name, n.elem);
+        }).join('、'));
+      }
+      facts.push({
+        k: '行限流年承接尽三喜忌',
+        v: (jsRoles.join('；') || '当前限运星曜未载') +
+          '。属尽三喜/用神者生助则顺，克用神者（尤忌星）须防；余奴犯限（限如路，不喜被克被犯）亦主挫折；喜忌以尽三为主，神煞、四时与全盘合参。'
+      });
     }
     if (L.dingxing && L.dingxing.hasRange) {
       var dxs = L.dingxing.stars || [];
@@ -3450,6 +4179,22 @@
   function limitRulesFor(L) {
     if (!L) return [];
     var rules = [];
+    if (L.jinsan) {
+      var jsL = L.jinsan;
+      var yTxt = jsL.yong ? (jsL.yong.name + '（' + jsL.yong.elem + '）') : '未定';
+      rules.push({
+        kind: 'derived', status: 'match', title: '行限流年承接尽三喜忌（赤道恒星盘）',
+        detail: '尽三用神 ' + yTxt + '，' + (jsL.statusFull || jsL.status) + '；' + jsL.degreeAdj +
+          '。当前大限' + (L.cur ? L.cur.name + '宫（' + L.cur.branch + '）' : '—') +
+          '，限宫主 ' + (L.limitLord || '—') + '、限度主 ' + (L.limitXiuElem || '—') + '、小限主 ' + (L.xxLord || '—') +
+          ' 及流年星皆按尽三喜忌衡其助/忌（生用/护喜为助，克用神尤忌星须防；见「行限流年」栏「行限流年承接尽三喜忌」）；余奴犯限为独立原则，主挫折（限如路，不喜被克被犯）。属据文义承接，非原文逐条。',
+        quotes: [
+          q('喜忌只在尽三定，月令是所有五行力量的基础', '02-3', DOC_MUMA, '木马七政四余课程·第15课'),
+          q('余奴犯限一般代表挫折。比如走角木度，而气在角或者气在四木之度。', '05-4', DOC_MUMA, '木马七政四余课程·第14课'),
+          q('余奴犯限主挫折（限如路，为独立整体，不喜被克被犯）', '02-1')
+        ]
+      });
+    }
     if (L.taiRel === '冲') {
       rules.push({
         kind: 'direct', status: 'match', title: '太岁冲大限宫',
@@ -3894,13 +4639,13 @@
   function gapsCardHtml() {
     var items = [
       {
-        title: '07-8 合盘与占卜（✗ 待补）',
-        text: '现有材料没有合盘专篇，也没有七政四余占卜盘专篇；不可据单盘法冒充合盘/占卜法。本页不提供合盘与占卜断语。',
+        title: '07-8 合盘与占卜（○ 部分有，未成系统）',
+        text: '知识库 07-8 标 ○：现有归档已有木马课程占盘、合盘、生肖、月亮代入等课堂经验法（今人课程讲义，非古籍），但系统专法待补；不可据单盘法冒充系统合盘/占卜法。本页不提供系统合盘与占卜断语。',
         quotes: [
-          q('现有归档材料没有合盘专篇', '07-8'),
-          q('现有材料没有七政四余占卜盘专篇', '07-8'),
+          q('现有古籍与今人专著没有合盘专篇', '07-8'),
+          q('古籍与今人专著没有七政四余占卜盘专篇', '07-8'),
           q('全书亦无合盘、无占卜盘专篇', '07-8'),
-          q('现有材料均未及，待补；不可据单盘法冒充合盘/占卜法', '07-8')
+          q('古籍与今人专著均未及系统专篇，系统法待补；不可据单盘法冒充合盘/占卜法，课程课堂法仅作参考。', '07-8')
         ]
       },
       {
@@ -3929,8 +4674,8 @@
     });
     return '<section class="card itp-aspect" id="itp-gaps">' +
       '<header class="card-head itp-head"><h3><span class="itp-no">缺</span>资料未载与待补声明</h3>' +
-      '<span class="itp-count">知识库 3 条 ✗ 细目</span></header>' +
-      '<p class="itp-note">本页规则全部出自内嵌知识库明文（细目 01-3 至 07-7、纲目详解及其所引原典明文），不补写、不臆断；未找到可套用明文条件者标“资料未载”。知识库 3 条 ✗ 待补细目如下：</p>' +
+      '<span class="itp-count">知识库 2 条 ✗ 细目</span></header>' +
+      '<p class="itp-note">本页规则全部出自内嵌知识库明文（细目 01-3 至 07-8、08 部分、纲目详解及其所引原典与课程讲义明文），不补写、不臆断；未找到可套用明文条件者标“资料未载”。知识库 2 条 ✗ 待补细目如下（另附 07-8 ○ 未成系统说明）：</p>' +
       '<div class="itp-rules">' + html + '</div>' +
       '</section>';
   }
@@ -4094,7 +4839,7 @@
     if (m.nowDate) titleBits.push('流年 ' + m.nowDate);
     titleBits.push('双盘：黄道今宿盘 + 赤道恒星盘');
     var nav = [
-      ['itp-limit', '行限流年'], ['itp-dual', '双盘数据'], ['itp-starmood', '星情'], ['itp-ming', '命格'], ['itp-parents', '父母'], ['itp-marriage', '婚姻'],
+      ['itp-limit', '行限流年'], ['itp-dual', '双盘数据'], ['itp-starmood', '星情'], ['itp-jinsan', '尽三'], ['itp-ming', '命格'], ['itp-parents', '父母'], ['itp-marriage', '婚姻'],
       ['itp-study', '学业'], ['itp-wealth', '财运'], ['itp-career', '事业'],
       ['itp-personality', '性格'], ['itp-health', '健康'], ['itp-gaps', '资料未载']
     ].map(function (x) {
@@ -4123,7 +4868,7 @@
     }
     return '<section class="card itp-head-card" id="itp-top">' +
       '<header class="card-head"><h3>离线占断（双盘）</h3><span class="itp-badge">知识库规则 · 本地运行</span></header>' +
-      '<p class="itp-note">依据内嵌知识库明文条件与双盘全量数据自动匹配：<b>星情为占断先导</b>（四时月令、旺相休囚死、昼夜向明/背曜、七政四时喜忌），<b>气候寒暖按节气</b>（以出生时刻所处二十四节气定寒暖，如申月虽属秋令而初秋犹热、戌月虽属秋令而深秋已寒、寅月虽属春令而犹寒；与月令旺相休囚死分层合看，不以春夏秋冬四字概断），再按原文归属取盘。取盘首要，<b>绝不能混</b>：天官、财官及天官八法/经络贯穿（细目 03-*）取<b>黄道今宿盘</b>；果老（细目 02-*）、琴堂（细目 04-*）等取<b>赤道恒星盘</b>；专题 07-* 按所引原文归属（引果老/琴堂者赤道，引天官/星命说证等天官系者黄道）；两系并见者才双盘对照。<b>论强弱分层合看</b>：宫位有强宫/弱宫（奴仆属弱宫），星体另看得时失令、入垣（木寅亥、火卯戌、土子丑、金辰酉、水申巳、日午、月未）、升殿（躔本宿）与宿度同气（日度作火、月度作水，如火在日度、水在月度、日火互躔）、得度（度生星）、泄气（星生度）、受制（度克星）、同宫生克与虚实（强宫落空难谓之强，弱宫坐实难谓之弱）；奴宫带禄马贵人长生帝旺殿驾崇勋类吉神者不可以奴仆论，命身主弱而奴星强则防“主弱奴强”；不可见弱宫即断弱，也不可见入垣即忽略落空受克。每条结论附引文出处，可点开细目/详解或原典；未覆盖处标“资料未载”，不作确定性宿命断言。十神化曜按知识库 03-1“生年干定十神化曜”重算，与星盘页化曜栏的 Moira 起例可能不同，本页以重算者为准。</p>' +
+      '<p class="itp-note">依据内嵌知识库明文条件与双盘全量数据自动匹配：<b>星情为占断先导</b>（四时月令、旺相休囚死、昼夜向明/背曜、七政四时喜忌），<b>气候寒暖按节气</b>（以出生时刻所处二十四节气定寒暖，如申月虽属秋令而初秋犹热、戌月虽属秋令而深秋已寒、寅月虽属春令而犹寒；与月令旺相休囚死分层合看，不以春夏秋冬四字概断），再按原文归属取盘。取盘首要，<b>绝不能混</b>：天官、财官及天官八法/经络贯穿（细目 03-*）取<b>黄道今宿盘</b>；果老（细目 02-*）、琴堂（细目 04-*）等取<b>赤道恒星盘</b>；专题 07-* 按所引原文归属（引果老/琴堂者赤道，引天官/星命说证等天官系者黄道）；两系并见者才双盘对照。<b>论强弱分层合看</b>：宫位有强宫/弱宫（奴仆属弱宫），星体另看得时失令、入垣（木寅亥、火卯戌、土子丑、金辰酉、水申巳、日午、月未）、升殿（躔本宿）与宿度同气（日度作火、月度作水，如火在日度、水在月度、日火互躔）、得度（度生星）、泄气（星生度）、受制（度克星）、同宫生克与虚实（强宫落空难谓之强，弱宫坐实难谓之弱）；奴宫带禄马贵人长生帝旺殿驾崇勋类吉神者不可以奴仆论，命身主弱而奴星强则防“主弱奴强”；不可见弱宫即断弱，也不可见入垣即忽略落空受克。每条结论附引文出处，可点开细目/详解或原典；未覆盖处标“资料未载”，不作确定性宿命断言。十神化曜按知识库 03-1“生年干定十神化曜”重算，与星盘页化曜栏的 Moira 起例可能不同，本页以重算者为准。<b>尽三</b>只取赤道恒星盘（今人课程讲义《木马七政四余课程》第13～14课，非古籍）：三步论宫并定喜忌/用神、三度调整、余奴相犯，参与定层次、神煞、行限流年。</p>' +
       '<div class="itp-meta">' + titleBits.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>' +
       dualSum +
       '<div class="itp-summary" id="itpSummary"></div>' +
