@@ -11,7 +11,7 @@
   var DEFAULTS = {
     date: '1990-06-15', time: '12:00', name: '', sex: 'male',
     place: DEFAULT_PLACE, custom: false, lon: 121.47, lat: 31.23, zone: 'Asia/Shanghai',
-    useNow: false, now: '', zodiac: 'tropical'
+    useNow: false, now: '', zodiac: 'tropical', childPeriod: 10
   };
 
   var ELEM_COLOR = {
@@ -110,6 +110,7 @@
     if (!d.place || !d.place.city) d.place = clone(DEFAULT_PLACE);
     if (!d.zone) d.zone = 'Asia/Shanghai';
     d.zodiac = p.zodiac === 'sidereal' ? 'sidereal' : 'tropical';
+    d.childPeriod = Number(p.childPeriod) === 9 ? 9 : 10;
     return d;
   }
   function saveParams(p) {
@@ -173,6 +174,7 @@
     if ($('inSexTop')) $('inSexTop').value = p.sex || 'male';
     $('inUseNow').checked = !!p.useNow;
     $('inZodiac').value = p.zodiac === 'sidereal' ? 'sidereal' : 'tropical';
+    if ($('inChildPeriod')) $('inChildPeriod').value = p.childPeriod === 9 ? '9' : '10';
     $('inCity').value = (p.place && p.place.city) || '';
     $('inCustom').checked = !!p.custom;
     $('inLon').value = p.lon != null ? p.lon : (p.place ? p.place.lon : 121.47);
@@ -233,6 +235,7 @@
     var nd = readDateParts('inNow');
     p.now = nd.date + 'T' + nd.time;
     p.zodiac = $('inZodiac').value === 'sidereal' ? 'sidereal' : 'tropical';
+    p.childPeriod = ($('inChildPeriod') && $('inChildPeriod').value === '9') ? 9 : 10;
     p.custom = $('inCustom').checked;
     if (p.custom) {
       var lon = parseFloat($('inLon').value), lat = parseFloat($('inLat').value);
@@ -251,6 +254,7 @@
     fd.set('name', p.name || '');
     fd.set('sex', p.sex || 'male');
     fd.set('zodiac', p.zodiac || 'tropical');
+    fd.set('childPeriod', p.childPeriod === 9 ? '9' : '10');
     if (p.custom) {
       fd.set('lon', p.lon); fd.set('lat', p.lat); fd.set('zone', p.zone);
     } else {
@@ -915,6 +919,10 @@
     });
     $('inZodiac').addEventListener('change', function () {
       state.params.zodiac = this.value === 'sidereal' ? 'sidereal' : 'tropical';
+      if (state.data) compute();
+    });
+    if ($('inChildPeriod')) $('inChildPeriod').addEventListener('change', function () {
+      state.params.childPeriod = this.value === '9' ? 9 : 10;
       if (state.data) compute();
     });
 

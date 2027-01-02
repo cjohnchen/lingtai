@@ -275,6 +275,9 @@ public class ChartEngine {
         now.setZone(zone);
 
         boolean sidereal = "sidereal".equalsIgnoreCase(p.getOrDefault("zodiac", ""));
+        int childPeriodYears = parseInt(p.getOrDefault("childPeriod", "10"), 10) == 9
+                ? 9 : 10;
+        data.setChildLimitBaseYear(childPeriodYears);
         ChartMode.setChartMode(sidereal ? ChartMode.SIDEREAL_MODE
                 : ChartMode.TRADITIONAL_MODE);
 
@@ -459,6 +462,7 @@ public class ChartEngine {
             Map<String, Object> cl = new LinkedHashMap<>();
             cl.put("days", childDays);
             cl.put("years", childYears);
+            cl.put("baseYears", childPeriodYears);
             cl.put("text", cy + "年" + cm + "个月" + cd + "天");
             cl.put("endDate", String.format(java.util.Locale.ROOT, "%04d-%02d-%02d",
                     cc.get(java.util.Calendar.YEAR), cc.get(java.util.Calendar.MONTH) + 1,

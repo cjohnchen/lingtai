@@ -360,6 +360,14 @@ public class ChartData {
             tenth_cusp_pos, mountain_pos, mountain_offset, solar_return_pos,
             lunar_return_pos;
 
+    // 童限基数（年）：10 为《看盘入手·童限》十年基数（本库默认），9 为旧例可选。
+    private double child_limit_base_year = 10.0;
+
+    public void setChildLimitBaseYear(int year)
+    {
+        child_limit_base_year = (year == 9) ? 9.0 : 10.0;
+    }
+
     private double magnetic_shift, true_north_magnetic_shift;
 
     private double angle_offset;
@@ -4609,8 +4617,9 @@ public class ChartData {
     {
         double degree = life_sign_pos;
         degree -= ((int) (degree / 30.0)) * 30.0;
-        int day = (int) ((((Resource.getPrefInt("child_period") != 0) ? 10.0
-                : 9.0) + degree / 3.0) * 365.25);
+        // 用虚龄，童限基数默认十年（可在设置中改选九年）：基数 + 命度/3 年（三度一年；
+        // 《看盘入手·童限》「以太阳所在宫位度数除以 3，即 3 度为一年，加十年即为出童限之年岁」）。
+        int day = (int) ((child_limit_base_year + degree / 3.0) * 365.25);
         if (round_to_year)
             return (int) ((day / 365.25) + 0.5);
         else
